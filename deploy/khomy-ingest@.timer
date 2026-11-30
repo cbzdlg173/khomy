@@ -1,0 +1,12 @@
+# Chạy khomy-ingest@%i mỗi 15 phút.
+[Unit]
+Description=khomy (%i): keo du lieu moi 15 phut
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+AccuracySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

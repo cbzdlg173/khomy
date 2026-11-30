@@ -1,0 +1,13 @@
+# Kéo dữ liệu Google Sheet vào DB khomy (một lần chạy).
+# %i = staging hoặc prod  ->  /opt/khomy/%i
+[Unit]
+Description=khomy (%i): keo du lieu Google Sheet vao Postgres
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/khomy/%i
+ExecStart=/opt/khomy/%i/venv/bin/python -m khomy.ingest
+TimeoutStartSec=600
+Nice=10
