@@ -19,7 +19,7 @@ def khoa_chay(conn):
 
 def ds_nguon(conn):
     with conn.cursor() as cur:
-        cur.execute("SELECT id, ten, kieu, spreadsheet_id FROM nguon WHERE bat ORDER BY id")
+        cur.execute("SELECT id, ten, kieu, spreadsheet_id, tai_khoan FROM nguon WHERE bat ORDER BY id")
         return cur.fetchall()
 
 

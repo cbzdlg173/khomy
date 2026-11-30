@@ -15,7 +15,7 @@ log = logging.getLogger("khomy.ingest")
 
 
 def keo_mot_nguon(conn, sh, rid, nguon):
-    nid, ten, kieu, sid = nguon
+    nid, ten, kieu, sid = nguon[:4]
     t0 = time.time()
     tieu_de, tabs = sh.danh_sach_tab(sid)
     cu = db.van_tay_hien_tai(conn, nid)
@@ -58,13 +58,16 @@ def main(argv=None):
         log.warning("Đang có một lần kéo khác chạy, bỏ qua lần này.")
         return 0
     rid = db.bat_dau_lan_chay(conn)
-    sh = Sheets()
+    ket_noi_gg = {}   # mỗi loại tài khoản tạo 1 kết nối
     tom_tat, loi = [], []
     for nguon in db.ds_nguon(conn):
         if args.nguon and nguon[2] != args.nguon.upper():
             continue
         try:
-            tom_tat.append(keo_mot_nguon(conn, sh, rid, nguon))
+            tk = nguon[4] or "bot"
+            if tk not in ket_noi_gg:
+                ket_noi_gg[tk] = Sheets(tk)
+            tom_tat.append(keo_mot_nguon(conn, ket_noi_gg[tk], rid, nguon))
         except Exception as e:  # một nguồn lỗi không làm hỏng các nguồn khác
             conn.rollback()
             log.exception("Lỗi khi kéo %s", nguon[1])

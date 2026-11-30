@@ -3,6 +3,8 @@ import random
 import time
 
 from google.oauth2 import service_account
+from google.oauth2.credentials import Credentials as UserCredentials
+from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
@@ -11,8 +13,15 @@ from . import config
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
 
 
-def _client():
-    creds = service_account.Credentials.from_service_account_file(config.GOOGLE_CREDENTIALS, scopes=SCOPES)
+def _client(tai_khoan="bot"):
+    """tai_khoan = 'bot'  -> tài khoản dịch vụ (file phải chia sẻ cho email bot)
+       tai_khoan = 'user' -> tài khoản Google cá nhân đã cấp quyền (đọc được mọi file tài khoản đó xem được)"""
+    if tai_khoan == "user":
+        creds = UserCredentials.from_authorized_user_file(config.GOOGLE_USER_TOKEN, SCOPES)
+        if not creds.valid:
+            creds.refresh(Request())   # mã truy cập hết hạn sau 1 giờ: tự làm mới bằng refresh token
+    else:
+        creds = service_account.Credentials.from_service_account_file(config.GOOGLE_CREDENTIALS, scopes=SCOPES)
     return build("sheets", "v4", credentials=creds, cache_discovery=False)
 
 
@@ -36,8 +45,8 @@ def _a1(tab, cot=None):
 
 
 class Sheets:
-    def __init__(self):
-        self.svc = _client().spreadsheets()
+    def __init__(self, tai_khoan="bot"):
+        self.svc = _client(tai_khoan).spreadsheets()
 
     def danh_sach_tab(self, sid):
         meta = _goi(self.svc.get(spreadsheetId=sid, fields="properties.title,sheets.properties(title,gridProperties)"))

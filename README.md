@@ -16,7 +16,9 @@ khomy/
   khomy/db.py          ghi vào Postgres
   khomy/ingest.py      chương trình chính: python -m khomy.ingest
   sql/001_schema.sql   tạo bảng + 4 nguồn (chạy lại nhiều lần không sao)
+  sql/002_tai_khoan.sql  thêm cột chọn tài khoản đọc cho từng nguồn
   sql/kiem_tra.sql     câu lệnh kiểm tra nhanh
+  tools/cap_quyen.py   cấp quyền đọc bằng tài khoản cá nhân (chạy 1 lần trên Windows)
   deploy/              file systemd (chạy mỗi 15 phút)
 ```
 
@@ -104,6 +106,30 @@ Bản prod sau này làm y hệt với thư mục `/opt/khomy/prod` và `khomy-i
 | `HttpError 403 ... Sheets API has not been used` | Chưa bật Google Sheets API trong dự án Google Cloud |
 | `password authentication failed for user "khomy"` | Sai mật khẩu trong `.env` |
 | `Đang có một lần kéo khác chạy, bỏ qua lần này` | Bình thường: lần trước chưa xong |
+
+## Đọc bằng tài khoản Google cá nhân (fastmuaho)
+
+Dùng khi file kho để chế độ "Bị hạn chế" và chỉ fastmuaho xem được (không chia sẻ được cho bot).
+Mỗi nguồn chọn tài khoản đọc ở cột `nguon.tai_khoan`: `bot` (tài khoản dịch vụ) hoặc `user` (fastmuaho).
+
+Cài một lần:
+1. Google Cloud (dự án crawl-real-estate) → **APIs & Services → OAuth consent screen**: loại *External*,
+   điền tên app (vd `khomy`), email hỗ trợ; ở phần *Publishing status* bấm **Publish app** (In production)
+   để mã đăng nhập không hết hạn sau 7 ngày. App chưa xác minh vẫn dùng được cho tài khoản của mình
+   (sẽ có màn hình cảnh báo, bấm *Advanced → Go to khomy (unsafe)*).
+2. **APIs & Services → Credentials → Create credentials → OAuth client ID** → loại **Desktop app** → tải JSON,
+   đổi tên thành `client_secret.json`.
+3. Trên máy Windows, để `client_secret.json` cạnh `tools/cap_quyen.py`, chạy:
+   `pip install google-auth-oauthlib` rồi `python tools/cap_quyen.py` → đăng nhập **fastmuaho**, bấm Cho phép.
+4. Chép `fastmuaho_token.json` lên VPS: `scp fastmuaho_token.json root@<VPS>:/opt/khomy/secrets/`
+   rồi `chmod 600 /opt/khomy/secrets/fastmuaho_token.json`.
+5. Trên VPS: `psql -h localhost -U khomy -d khomy -f sql/002_tai_khoan.sql`, rồi chuyển nguồn sang file gốc:
+   ```sql
+   UPDATE nguon SET spreadsheet_id = '<ID file gốc Jen>',   tai_khoan = 'user' WHERE ten = 'Tổng hợp kho c Jen';
+   UPDATE nguon SET spreadsheet_id = '<ID file gốc noname>', tai_khoan = 'user' WHERE ten = 'Tổng hợp noname c Jen';
+   ```
+
+Thu hồi quyền: myaccount.google.com → Bảo mật → Ứng dụng bên thứ ba → khomy → Xóa quyền truy cập.
 
 ## Thêm / tắt nguồn
 
