@@ -1,0 +1,15 @@
+# Giao diện web xem dữ liệu khomy.  %i = staging hoặc prod
+# Chỉ nghe 127.0.0.1 — mở từ máy mình qua SSH tunnel, không mở cổng ra internet.
+# Cổng lấy từ KHOMY_WEB_PORT trong .env (staging 8091, prod 8092).
+[Unit]
+Description=khomy (%i): giao dien web
+After=network-online.target postgresql.service
+
+[Service]
+WorkingDirectory=/opt/khomy/%i
+ExecStart=/opt/khomy/%i/venv/bin/python -m khomy.web
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

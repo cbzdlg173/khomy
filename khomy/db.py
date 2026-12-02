@@ -44,20 +44,39 @@ def van_tay_hien_tai(conn, nguon_id):
         return dict(cur.fetchall())
 
 
+def lay_dong(conn, nguon_id):
+    """Toàn bộ dòng đang lưu của một nguồn: (tab, dong, o, lan_dau_thay)."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT tab, dong, o, lan_dau_thay FROM raw_dong WHERE nguon_id = %s", (nguon_id,))
+        return cur.fetchall()
+
+
 def ghi_tab(conn, nguon_id, tab, rows, van_tay):
-    """Thay toàn bộ dữ liệu của một tab trong một giao dịch (lỗi giữa chừng thì giữ nguyên bản cũ)."""
-    so_cot = max((len(o) for _, o in rows), default=0)
+    """rows: [(dong, o, lan_dau_thay)]. Thay toàn bộ dữ liệu của tab trong một giao dịch
+    (lỗi giữa chừng thì giữ nguyên bản cũ)."""
+    so_cot = max((len(o) for _, o, _ in rows), default=0)
     with conn.cursor() as cur:
         cur.execute("DELETE FROM raw_dong WHERE nguon_id = %s AND tab = %s", (nguon_id, tab))
-        with cur.copy("COPY raw_dong (nguon_id, tab, dong, o) FROM STDIN") as cp:
-            for dong, o in rows:
-                cp.write_row((nguon_id, tab, dong, o))
+        with cur.copy("COPY raw_dong (nguon_id, tab, dong, o, lan_dau_thay) FROM STDIN") as cp:
+            for dong, o, t in rows:
+                cp.write_row((nguon_id, tab, dong, o, t))
         cur.execute("""
             INSERT INTO raw_tab (nguon_id, tab, so_dong, so_cot, dau_van_tay, cap_nhat_luc, kiem_tra_luc)
             VALUES (%s, %s, %s, %s, %s, now(), now())
             ON CONFLICT (nguon_id, tab) DO UPDATE SET so_dong = EXCLUDED.so_dong, so_cot = EXCLUDED.so_cot,
                 dau_van_tay = EXCLUDED.dau_van_tay, cap_nhat_luc = now(), kiem_tra_luc = now()""",
                     (nguon_id, tab, len(rows), so_cot, van_tay))
+    conn.commit()
+
+
+def ghi_dong_da_xoa(conn, nguon_id, nguon_ten, lan_chay_id, ds):
+    """ds: [(tab, dong, o, ma, lan_dau_thay, con_o_tab)]"""
+    if not ds:
+        return
+    with conn.cursor() as cur:
+        cur.executemany("""INSERT INTO dong_da_xoa (nguon_id, nguon_ten, tab, dong, o, ma, lan_dau_thay, con_o_tab, lan_chay_id)
+                           VALUES (%s, %s, %s, %s, %s::text[], %s::text[], %s, %s::text[], %s)""",
+                        [(nguon_id, nguon_ten, tab, dong, o, ma, t, con, lan_chay_id) for tab, dong, o, ma, t, con in ds])
     conn.commit()
 
 

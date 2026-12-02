@@ -8,7 +8,9 @@ import logging
 import sys
 import time
 
-from . import config, db, transform
+import datetime as dt
+
+from . import config, db, lich_su, transform
 from .sheets import Sheets
 
 log = logging.getLogger("khomy.ingest")
@@ -20,31 +22,37 @@ def keo_mot_nguon(conn, sh, rid, nguon):
     tieu_de, tabs = sh.danh_sach_tab(sid)
     cu = db.van_tay_hien_tai(conn, nid)
     values = sh.doc_tabs(sid, tabs, config.TABS_PER_REQUEST)
-    dem = {"ghi mới": 0, "không đổi": 0, "tab bị xóa": 0, "dòng": 0}
 
+    tab_moi, van_tay = {}, {}
     for i, tab in enumerate(tabs):
         serial = sh.doc_cot_a_goc(sid, tab) if (kieu == "VN" and i == 0) else None
-        rows = transform.chuan_bi_tab(values.get(tab, []), serial)
-        vt = transform.dau_van_tay(rows)
-        dem["dòng"] += len(rows)
-        if cu.get(tab) == vt:
+        tab_moi[tab] = transform.chuan_bi_tab(values.get(tab, []), serial)
+        van_tay[tab] = transform.dau_van_tay(tab_moi[tab])
+
+    doi = {t for t in tabs if cu.get(t) != van_tay[t]}
+    bi_xoa_tab = set(cu) - set(tabs)
+    so_dong = sum(len(r) for r in tab_moi.values())
+    xoa = []
+
+    if doi or bi_xoa_tab:
+        ghi, xoa = lich_su.so_sanh(db.lay_dong(conn, nid), tab_moi, doi | bi_xoa_tab, dt.datetime.now(dt.timezone.utc))
+        for tab in tabs:
+            if tab in doi:
+                db.ghi_tab(conn, nid, tab, ghi[tab], van_tay[tab])
+                db.ghi_nhat_ky_tab(conn, rid, nid, tab, len(ghi[tab]), True, "ghi mới")
+        for tab in bi_xoa_tab:
+            db.xoa_tab(conn, nid, tab)
+            db.ghi_nhat_ky_tab(conn, rid, nid, tab, 0, True, "tab bị xóa")
+        db.ghi_dong_da_xoa(conn, nid, ten, rid, xoa)
+
+    for tab in tabs:
+        if tab not in doi:
             db.danh_dau_da_kiem_tra(conn, nid, tab)
-            db.ghi_nhat_ky_tab(conn, rid, nid, tab, len(rows), False, "không đổi")
-            dem["không đổi"] += 1
-        else:
-            db.ghi_tab(conn, nid, tab, rows, vt)
-            db.ghi_nhat_ky_tab(conn, rid, nid, tab, len(rows), True, "ghi mới")
-            dem["ghi mới"] += 1
+            db.ghi_nhat_ky_tab(conn, rid, nid, tab, len(tab_moi[tab]), False, "không đổi")
 
-    # tab đã bị xóa khỏi file nguồn
-    for tab in set(cu) - set(tabs):
-        db.xoa_tab(conn, nid, tab)
-        db.ghi_nhat_ky_tab(conn, rid, nid, tab, 0, True, "tab bị xóa")
-        dem["tab bị xóa"] += 1
-
-    log.info("%s (%s): %d tab, %d dòng | ghi mới %d, không đổi %d, xóa %d | %.1fs",
-             ten, tieu_de, len(tabs), dem["dòng"], dem["ghi mới"], dem["không đổi"], dem["tab bị xóa"], time.time() - t0)
-    return f"{ten}: {len(tabs)} tab, {dem['dòng']} dòng, ghi mới {dem['ghi mới']}"
+    log.info("%s (%s): %d tab, %d dòng | ghi mới %d, không đổi %d, tab xóa %d, dòng bị xóa %d | %.1fs",
+             ten, tieu_de, len(tabs), so_dong, len(doi), len(tabs) - len(doi), len(bi_xoa_tab), len(xoa), time.time() - t0)
+    return f"{ten}: {len(tabs)} tab, {so_dong} dòng, ghi mới {len(doi)}, dòng bị xóa {len(xoa)}"
 
 
 def main(argv=None):

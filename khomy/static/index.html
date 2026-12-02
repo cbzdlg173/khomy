@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kho Mỹ – dữ liệu</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --bd:#e3e6ea; --tx:#1d2330; --mu:#6b7280; --ac:#1f6feb; --ok:#1a7f37; --warn:#b35900; --err:#cf222e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--tx); }
+  header { background:#111827; color:#fff; padding:0 16px; display:flex; align-items:center; gap:20px; position:sticky; top:0; z-index:5; }
+  header b { font-size:15px; padding:12px 0; }
+  nav { display:flex; gap:2px; overflow-x:auto; }
+  nav a { color:#cbd5e1; text-decoration:none; padding:12px 12px; white-space:nowrap; border-bottom:2px solid transparent; }
+  nav a.on { color:#fff; border-color:#60a5fa; }
+  main { padding:16px; max-width:1400px; margin:auto; }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:8px; padding:14px; margin-bottom:14px; }
+  h2 { font-size:16px; margin:0 0 10px; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--bd); vertical-align:top; }
+  th { font-weight:600; color:var(--mu); font-size:12px; background:#fafbfc; position:sticky; top:0; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .wrap { overflow:auto; max-height:70vh; }
+  .raw td { font-family:ui-monospace,Consolas,monospace; font-size:12px; white-space:nowrap; }
+  .mu { color:var(--mu); } .ok { color:var(--ok); } .warn { color:var(--warn); } .err { color:var(--err); }
+  .tag { display:inline-block; padding:1px 7px; border-radius:10px; font-size:12px; background:#eef2f7; margin:1px 2px 1px 0; }
+  .tag.ok { background:#dafbe1; } .tag.warn { background:#fff1e0; } .tag.err { background:#ffebe9; } .tag.off { background:#eee; color:#777; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  input, select, button { font:inherit; padding:6px 9px; border:1px solid var(--bd); border-radius:6px; background:#fff; }
+  input[type=text] { min-width:220px; }
+  button { cursor:pointer; background:#f3f4f6; }
+  button.pri { background:var(--ac); color:#fff; border-color:var(--ac); }
+  button:disabled { opacity:.5; cursor:default; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; }
+  .stat b { font-size:20px; display:block; }
+  .pg { display:flex; gap:8px; align-items:center; margin-top:8px; }
+  .form { display:grid; grid-template-columns:140px 1fr; gap:8px 10px; align-items:center; max-width:720px; }
+  .form input[type=text] { width:100%; }
+  .msg { padding:8px 10px; border-radius:6px; margin-top:8px; }
+  .msg.ok { background:#dafbe1; } .msg.err { background:#ffebe9; }
+  .hl { background:#fff3b0; }
+  dialog { border:1px solid var(--bd); border-radius:8px; max-width:640px; width:95%; }
+</style>
+</head>
+<body>
+<header>
+  <b>Kho Mỹ</b>
+  <nav id="nav">
+    <a href="#tong-quan">Tổng quan</a>
+    <a href="#tim">Tìm mã</a>
+    <a href="#du-lieu">Dữ liệu</a>
+    <a href="#da-xoa">Dòng đã xóa</a>
+    <a href="#nguon">Nguồn</a>
+    <a href="#nhat-ky">Nhật ký</a>
+  </nav>
+</header>
+<main id="main"></main>
+
+<dialog id="dlg"><div id="dlgBody"></div><div class="bar" style="margin-top:12px;justify-content:flex-end"><button onclick="dlg.close()">Đóng</button></div></dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const main = $('#main');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const so = n => (n ?? 0).toLocaleString('vi-VN');
+function tg(s) {                       // giờ Việt Nam
+  if (!s) return '<span class="mu">–</span>';
+  const d = new Date(s);
+  return d.toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'});
+}
+function truoc(s) {
+  if (!s) return '';
+  const p = (Date.now() - new Date(s)) / 60000;
+  if (p < 60) return Math.round(p) + ' phút trước';
+  if (p < 1440) return Math.round(p / 60) + ' giờ trước';
+  return Math.round(p / 1440) + ' ngày trước';
+}
+async function api(url, body) {
+  const r = await fetch(url, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const j = await r.json().catch(() => ({loi: 'Lỗi máy chủ (' + r.status + ')'}));
+  if (!r.ok) throw new Error(j.loi || ('Lỗi ' + r.status));
+  return j;
+}
+function loi(e) { main.insertAdjacentHTML('afterbegin', `<div class="msg err">${esc(e.message || e)}</div>`); }
+function nutTrang(d, goi) {
+  const tong = Math.max(1, Math.ceil(d.tong / d.moi_trang));
+  const w = document.createElement('div'); w.className = 'pg';
+  w.innerHTML = `<button ${d.trang <= 1 ? 'disabled' : ''}>‹ Trước</button>
+    <span class="mu">Trang ${d.trang}/${tong} · ${so(d.tong)} dòng</span>
+    <button ${d.trang >= tong ? 'disabled' : ''}>Sau ›</button>`;
+  const [a, , b] = w.children;
+  a.onclick = () => goi(d.trang - 1); b.onclick = () => goi(d.trang + 1);
+  return w;
+}
+function oHtml(o, tim) {
+  return (o || []).map(c => {
+    let h = esc(c);
+    if (tim) { const i = c.toLowerCase().indexOf(tim.toLowerCase()); if (i >= 0) h = esc(c.slice(0, i)) + '<span class="hl">' + esc(c.slice(i, i + tim.length)) + '</span>' + esc(c.slice(i + tim.length)); }
+    return `<td>${h}</td>`;
+  }).join('');
+}
+function conTab(ds) {
+  return ds && ds.length ? ds.map(t => `<span class="tag ok">${esc(t)}</span>`).join('') : '<span class="tag err">không còn ở đâu</span>';
+}
+const KIEU = ['JEN', 'HANA', 'NONAME', 'VN'];
+const TK = {bot: 'bot (service account)', user: 'fastmuaho'};
+let NGUON = [];
+async function taiNguon() { NGUON = await api('/api/nguon'); return NGUON; }
+
+/* ---------- Tổng quan ---------- */
+async function tongQuan() {
+  const d = await api('/api/tong-quan');
+  const lc = d.lan_chay;
+  const ttLan = !lc ? '<span class="mu">chưa chạy lần nào</span>' :
+    `${tg(lc.bat_dau)} <span class="mu">(${truoc(lc.bat_dau)})</span> · <span class="${lc.trang_thai === 'xong' ? 'ok' : lc.trang_thai === 'lỗi' ? 'err' : 'warn'}">${esc(lc.trang_thai)}</span> <span class="mu">${esc(lc.ghi_chu || '')}</span>`;
+  main.innerHTML = `
+  <div class="card"><div class="bar" style="justify-content:space-between;margin:0">
+    <div><b>Lần đọc gần nhất:</b> ${ttLan}<div class="mu">Tự đọc lúc 9:00 và 11:00 mỗi ngày.</div></div>
+    <button class="pri" id="chay">Chạy ngay</button></div>
+    ${d.loi.length ? `<div class="msg err">${d.loi.map(x => `<b>${esc(x.ten)}</b>: ${esc(x.ket_qua)}`).join('<br>')}</div>` : ''}
+  </div>
+  <div class="grid">${d.nguon.filter(n => n.bat).map(n => `
+    <div class="card stat">
+      <div class="mu">${esc(n.kieu)} · ${esc(TK[n.tai_khoan] || n.tai_khoan)}</div>
+      <h2 style="margin:2px 0 8px">${esc(n.ten)}</h2>
+      <b>${so(n.so_dong)}</b><span class="mu">dòng · ${n.so_tab} tab</span>
+      <div style="margin-top:8px">Đọc lúc: ${tg(n.doc_luc)}</div>
+      <div>Nội dung đổi: ${tg(n.noi_dung_doi_luc)} <span class="mu">${truoc(n.noi_dung_doi_luc)}</span></div>
+      <div>Bị xóa 7 ngày qua: <a href="#da-xoa" onclick="sessionStorage.xoaNguon='${n.id}'">${so(n.xoa_7_ngay)} dòng</a></div>
+    </div>`).join('')}</div>
+  ${d.nguon.some(n => !n.bat) ? `<div class="card"><h2>Nguồn đã tắt / lưu trữ</h2><div class="mu">${d.nguon.filter(n => !n.bat).map(n => `${esc(n.ten)} (${so(n.so_dong)} dòng)`).join(' · ')}</div></div>` : ''}`;
+  $('#chay').onclick = async e => {
+    e.target.disabled = true;
+    try { const r = await api('/api/chay-ngay', {}); e.target.insertAdjacentHTML('afterend', `<span class="ok"> ${esc(r.thong_bao)}</span>`); }
+    catch (x) { loi(x); }
+  };
+}
+
+/* ---------- Tìm mã ---------- */
+async function timMa() {
+  main.innerHTML = `<div class="card"><h2>Tìm mã trong tất cả các file</h2>
+    <div class="bar"><input type="text" id="q" placeholder="Tracking, mã wm, 8–10 số cuối…" autofocus>
+    <button class="pri" id="go">Tìm</button></div>
+    <div class="mu">Tìm cả trong dữ liệu hiện có và các dòng kho đã xóa. Không phân biệt hoa thường.</div></div>
+    <div id="kq"></div>`;
+  const chay = async () => {
+    const q = $('#q').value.trim(); if (!q) return;
+    sessionStorage.timQ = q;
+    $('#kq').innerHTML = '<div class="mu">Đang tìm…</div>';
+    try {
+      const d = await api('/api/tim?q=' + encodeURIComponent(q));
+      $('#kq').innerHTML = `
+      <div class="card"><h2>Đang có trong file (${d.con.length}${d.con.length >= 200 ? '+' : ''})</h2>
+        ${d.con.length ? `<div class="wrap"><table class="raw"><tr><th>Nguồn</th><th>Tab</th><th>Dòng</th><th>Thấy lần đầu</th><th colspan="20">Nội dung</th></tr>
+        ${d.con.map(r => `<tr><td>${esc(r.nguon)}${r.bat ? '' : ' <span class="tag off">lưu trữ</span>'}</td><td>${esc(r.tab)}</td><td class="n">${r.dong}</td><td>${tg(r.lan_dau_thay)}</td>${oHtml(r.o, q)}</tr>`).join('')}</table></div>` : '<span class="mu">Không có</span>'}</div>
+      <div class="card"><h2>Kho đã xóa (${d.da_xoa.length})</h2>
+        ${d.da_xoa.length ? `<div class="wrap"><table class="raw"><tr><th>Nguồn</th><th>Tab</th><th>Thấy lần đầu</th><th>Xóa lúc</th><th>Mã còn ở tab</th><th colspan="20">Nội dung</th></tr>
+        ${d.da_xoa.map(r => `<tr><td>${esc(r.nguon)}</td><td>${esc(r.tab)}</td><td>${tg(r.lan_dau_thay)}</td><td>${tg(r.xoa_luc)}</td><td>${conTab(r.con_o_tab)}</td>${oHtml(r.o, q)}</tr>`).join('')}</table></div>` : '<span class="mu">Không có</span>'}</div>`;
+    } catch (e) { $('#kq').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  };
+  $('#go').onclick = chay;
+  $('#q').onkeydown = e => { if (e.key === 'Enter') chay(); };
+  if (sessionStorage.timQ) { $('#q').value = sessionStorage.timQ; chay(); }
+}
+
+/* ---------- Dữ liệu ---------- */
+async function duLieu() {
+  await taiNguon();
+  main.innerHTML = `<div class="card"><div class="bar">
+    <select id="ng">${NGUON.map(n => `<option value="${n.id}">${esc(n.ten)}${n.bat ? '' : ' (lưu trữ)'}</option>`).join('')}</select>
+    <select id="tab"></select>
+    <input type="text" id="q" placeholder="Lọc trong tab…"><button id="go">Lọc</button></div>
+    <div id="kq"></div></div>`;
+  const ng = $('#ng'), tab = $('#tab');
+  if (sessionStorage.dlNguon) ng.value = sessionStorage.dlNguon;
+  const taiTab = async () => {
+    sessionStorage.dlNguon = ng.value;
+    const ds = await api('/api/tab?nguon_id=' + ng.value);
+    tab.innerHTML = ds.map(t => `<option value="${esc(t.tab)}">${esc(t.tab)} (${so(t.so_dong)})</option>`).join('') || '<option value="">(chưa có dữ liệu)</option>';
+    if (sessionStorage.dlTab && ds.some(t => t.tab === sessionStorage.dlTab)) tab.value = sessionStorage.dlTab;
+    xem(1);
+  };
+  const xem = async p => {
+    sessionStorage.dlTab = tab.value;
+    if (!tab.value) { $('#kq').innerHTML = ''; return; }
+    const q = $('#q').value.trim();
+    const d = await api(`/api/dong?nguon_id=${ng.value}&tab=${encodeURIComponent(tab.value)}&q=${encodeURIComponent(q)}&trang=${p}`);
+    const so_cot = Math.max(1, ...d.dong.map(r => r.o.length));
+    $('#kq').innerHTML = `<div class="wrap"><table class="raw"><tr><th>Dòng</th><th>Thấy lần đầu</th>${Array.from({length: so_cot}, (_, i) => `<th>${String.fromCharCode(65 + (i % 26))}${i >= 26 ? Math.floor(i / 26) : ''}</th>`).join('')}</tr>
+      ${d.dong.map(r => `<tr><td class="n">${r.dong}</td><td>${tg(r.lan_dau_thay)}</td>${oHtml(r.o, q)}</tr>`).join('')}</table></div>`;
+    $('#kq').append(nutTrang(d, xem));
+  };
+  ng.onchange = taiTab; tab.onchange = () => xem(1); $('#go').onclick = () => xem(1);
+  $('#q').onkeydown = e => { if (e.key === 'Enter') xem(1); };
+  taiTab();
+}
+
+/* ---------- Dòng đã xóa ---------- */
+async function daXoa() {
+  await taiNguon();
+  main.innerHTML = `<div class="card">
+    <h2>Dòng kho đã xóa khỏi file</h2>
+    <div class="mu" style="margin-bottom:10px">Mỗi lần đọc (9h, 11h), dòng nào có ở lần trước mà nay biến mất khỏi tab của nó thì được lưu lại đây.
+      Cột <b>Mã còn ở tab</b> cho biết mã đó vẫn còn ở tab khác không (vd. đã lên tab chuyến H7). <span class="tag err">không còn ở đâu</span> = mã đã mất hẳn khỏi file.</div>
+    <div class="bar">
+      <select id="ng"><option value="">Tất cả nguồn</option>${NGUON.map(n => `<option value="${n.id}">${esc(n.ten)}</option>`).join('')}</select>
+      <select id="loai"><option value="">Tất cả</option><option value="mat_han">Chỉ mã đã mất hẳn</option></select>
+      <input type="text" id="q" placeholder="Tìm mã…"><button id="go">Lọc</button></div>
+    <div id="kq"></div></div>`;
+  if (sessionStorage.xoaNguon) { $('#ng').value = sessionStorage.xoaNguon; delete sessionStorage.xoaNguon; }
+  const xem = async p => {
+    const q = $('#q').value.trim();
+    const d = await api(`/api/da-xoa?nguon_id=${$('#ng').value}&loai=${$('#loai').value}&q=${encodeURIComponent(q)}&trang=${p}`);
+    $('#kq').innerHTML = d.dong.length ? `<div class="wrap"><table class="raw"><tr><th>Xóa lúc</th><th>Nguồn</th><th>Tab</th><th>Dòng cũ</th><th>Thấy lần đầu</th><th>Mã còn ở tab</th><th colspan="20">Nội dung</th></tr>
+      ${d.dong.map(r => `<tr><td>${tg(r.xoa_luc)}</td><td>${esc(r.nguon_ten)}</td><td>${esc(r.tab)}</td><td class="n">${r.dong}</td><td>${tg(r.lan_dau_thay)}</td><td>${conTab(r.con_o_tab)}</td>${oHtml(r.o, q)}</tr>`).join('')}</table></div>`
+      : '<div class="mu">Chưa có dòng nào bị xóa.</div>';
+    $('#kq').append(nutTrang(d, xem));
+  };
+  $('#ng').onchange = $('#loai').onchange = $('#go').onclick = () => xem(1);
+  $('#q').onkeydown = e => { if (e.key === 'Enter') xem(1); };
+  xem(1);
+}
+
+/* ---------- Nguồn ---------- */
+function formLink(idTien, coTen) {
+  return `
+    <label>Link file</label><input type="text" id="${idTien}link" placeholder="https://docs.google.com/spreadsheets/d/…">
+    <label>Tài khoản đọc</label><select id="${idTien}tk"><option value="user">fastmuaho</option><option value="bot">bot (service account)</option></select>
+    ${coTen ? `<label>Tên nguồn</label><input type="text" id="${idTien}ten" placeholder="vd. Kho Jen 2027">` : ''}`;
+}
+async function kiemTraLink(idTien, out) {
+  out.innerHTML = '<span class="mu">Đang mở file…</span>';
+  try {
+    const d = await api('/api/kiem-tra-link', {link: $('#' + idTien + 'link').value, tai_khoan: $('#' + idTien + 'tk').value});
+    out.innerHTML = `<div class="msg ok">Đọc được: <b>${esc(d.tieu_de)}</b> · ${d.tabs.length} tab<br><span class="mu">${d.tabs.map(esc).join(' · ')}</span>
+      ${d.da_co ? `<br><span class="warn">File này đã có trong nguồn “${esc(d.da_co)}”.</span>` : ''}</div>`;
+    return d;
+  } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return null; }
+}
+async function nguon() {
+  await taiNguon();
+  const ten = id => (NGUON.find(n => n.id === id) || {}).ten || id;
+  main.innerHTML = `
+  <div class="card"><h2>Các nguồn đang đọc</h2><div class="wrap"><table>
+    <tr><th>Tên</th><th>Kiểu</th><th>Tài khoản đọc</th><th>File</th><th>Đọc từ ngày</th><th>Trạng thái</th><th></th></tr>
+    ${NGUON.map(n => `<tr>
+      <td><b>${esc(n.ten)}</b>${n.ghi_chu ? `<div class="mu">${esc(n.ghi_chu)}</div>` : ''}</td>
+      <td>${esc(n.kieu)}</td>
+      <td>${n.bat ? `<select data-tk="${n.id}">${Object.entries(TK).map(([k, v]) => `<option value="${k}" ${k === n.tai_khoan ? 'selected' : ''}>${v}</option>`).join('')}</select>` : esc(TK[n.tai_khoan])}</td>
+      <td><a href="${esc(n.link)}" target="_blank" rel="noopener">mở file ↗</a></td>
+      <td>${esc(n.tu_ngay || '')}</td>
+      <td>${n.bat ? '<span class="tag ok">đang đọc</span>' : n.thay_bang ? `<span class="tag off">đã thay bằng ${esc(ten(n.thay_bang))}</span>` : '<span class="tag off">tắt</span>'}</td>
+      <td style="white-space:nowrap">${n.bat ? `<button data-thay="${n.id}">Thay file mới</button> <button data-tat="${n.id}">Tắt</button>` : n.thay_bang ? '' : `<button data-bat="${n.id}">Bật lại</button>`}</td>
+    </tr>`).join('')}</table></div>
+    <div class="mu" style="margin-top:8px">Khi kho đổi sang file mới: bấm <b>Thay file mới</b>, dán link. File cũ ngừng đọc nhưng dữ liệu cũ vẫn giữ và vẫn tìm được.</div>
+  </div>
+  <div class="card"><h2>Thêm nguồn mới</h2>
+    <div class="form">${formLink('m', true)}
+      <label>Kiểu</label><select id="mkieu">${KIEU.map(k => `<option>${k}</option>`).join('')}</select>
+      <label></label><div class="bar" style="margin:0"><button id="mkt">Kiểm tra link</button><button class="pri" id="mthem" disabled>Thêm nguồn</button></div>
+    </div><div id="mout"></div></div>`;
+
+  main.querySelectorAll('[data-tk]').forEach(s => s.onchange = async () => {
+    try { await api(`/api/nguon/${s.dataset.tk}/sua`, {tai_khoan: s.value}); } catch (e) { loi(e); }
+  });
+  main.querySelectorAll('[data-tat]').forEach(b => b.onclick = async () => {
+    if (!confirm('Tắt nguồn này? Dữ liệu đã đọc vẫn giữ.')) return;
+    await api(`/api/nguon/${b.dataset.tat}/sua`, {bat: false}); nguon();
+  });
+  main.querySelectorAll('[data-bat]').forEach(b => b.onclick = async () => { await api(`/api/nguon/${b.dataset.bat}/sua`, {bat: true}); nguon(); });
+  main.querySelectorAll('[data-thay]').forEach(b => b.onclick = () => thayFile(+b.dataset.thay));
+
+  const out = $('#mout');
+  $('#mlink').oninput = () => $('#mthem').disabled = true;
+  $('#mkt').onclick = async () => { const d = await kiemTraLink('m', out); $('#mthem').disabled = !d; if (d && !$('#mten').value) $('#mten').value = d.tieu_de; };
+  $('#mthem').onclick = async () => {
+    try {
+      await api('/api/nguon/them', {link: $('#mlink').value, tai_khoan: $('#mtk').value, ten: $('#mten').value, kieu: $('#mkieu').value});
+      nguon(); alert('Đã thêm. Dữ liệu sẽ có sau lần đọc tới, hoặc bấm “Chạy ngay” ở Tổng quan.');
+    } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  };
+}
+function thayFile(id) {
+  const n = NGUON.find(x => x.id === id);
+  $('#dlgBody').innerHTML = `<h2>Thay file cho “${esc(n.ten)}”</h2>
+    <div class="mu" style="margin-bottom:10px">Kiểu ${esc(n.kieu)} giữ nguyên. File cũ ngừng đọc, dữ liệu cũ vẫn giữ.</div>
+    <div class="form">${formLink('t', true)}
+      <label></label><div class="bar" style="margin:0"><button id="tkt">Kiểm tra link</button><button class="pri" id="tok" disabled>Thay file</button></div></div>
+    <div id="tout"></div>`;
+  $('#ttk').value = n.tai_khoan;
+  const d0 = new Date(); $('#tten').placeholder = `${n.ten} (${String(d0.getMonth() + 1).padStart(2, '0')}/${d0.getFullYear()})`;
+  $('#tlink').oninput = () => $('#tok').disabled = true;
+  $('#tkt').onclick = async () => { const d = await kiemTraLink('t', $('#tout')); $('#tok').disabled = !d; };
+  $('#tok').onclick = async () => {
+    try {
+      if ($('#ttk').value !== n.tai_khoan) await api(`/api/nguon/${id}/sua`, {tai_khoan: $('#ttk').value});
+      const r = await api(`/api/nguon/${id}/thay-file`, {link: $('#tlink').value, ten: $('#tten').value});
+      dlg.close(); nguon(); alert(`Đã chuyển sang “${r.ten}”. Dữ liệu file mới có sau lần đọc tới, hoặc bấm “Chạy ngay”.`);
+    } catch (e) { $('#tout').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  };
+  dlg.showModal();
+}
+
+/* ---------- Nhật ký ---------- */
+async function nhatKy() {
+  const ds = await api('/api/lan-chay');
+  main.innerHTML = `<div class="card"><h2>Các lần đọc (giữ 30 ngày)</h2><div class="wrap"><table>
+    <tr><th>#</th><th>Bắt đầu</th><th>Mất</th><th>Kết quả</th><th>Ghi chú</th><th></th></tr>
+    ${ds.map(r => `<tr><td>${r.id}</td><td>${tg(r.bat_dau)}</td><td class="n">${r.thoi_gian == null ? '' : Math.round(r.thoi_gian) + ' giây'}</td>
+      <td class="${r.trang_thai === 'xong' ? 'ok' : r.trang_thai === 'lỗi' ? 'err' : 'warn'}">${esc(r.trang_thai)}</td>
+      <td>${esc(r.ghi_chu || '')}</td><td><button data-ct="${r.id}">Chi tiết</button></td></tr>`).join('')}</table></div></div>`;
+  main.querySelectorAll('[data-ct]').forEach(b => b.onclick = async () => {
+    const ct = await api('/api/lan-chay/' + b.dataset.ct);
+    $('#dlgBody').innerHTML = `<h2>Lần đọc #${b.dataset.ct}</h2><div class="wrap"><table><tr><th>Nguồn</th><th>Tab</th><th>Dòng</th><th>Kết quả</th></tr>
+      ${ct.map(t => `<tr><td>${esc(t.nguon)}</td><td>${esc(t.tab)}</td><td class="n">${t.so_dong == null ? '' : so(t.so_dong)}</td>
+      <td class="${String(t.ket_qua).startsWith('lỗi') ? 'err' : t.thay_doi ? 'ok' : 'mu'}">${esc(t.ket_qua)}</td></tr>`).join('')}</table></div>`;
+    dlg.showModal();
+  });
+}
+
+const TRANG = {'tong-quan': tongQuan, 'tim': timMa, 'du-lieu': duLieu, 'da-xoa': daXoa, 'nguon': nguon, 'nhat-ky': nhatKy};
+async function dinhTuyen() {
+  const k = location.hash.slice(1) || 'tong-quan';
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + k));
+  main.innerHTML = '<div class="mu">Đang tải…</div>';
+  try { await (TRANG[k] || tongQuan)(); } catch (e) { main.innerHTML = ''; loi(e); }
+}
+window.onhashchange = dinhTuyen;
+dinhTuyen();
+</script>
+</body>
+</html>

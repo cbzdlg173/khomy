@@ -1,11 +1,11 @@
-# Chạy khomy-ingest@%i mỗi 15 phút.
+# Chạy khomy-ingest@%i lúc 9:00 và 11:00 giờ Việt Nam mỗi ngày.
+# Persistent=true: nếu VPS tắt đúng giờ đó thì bật lên sẽ chạy bù.
 [Unit]
-Description=khomy (%i): keo du lieu moi 15 phut
+Description=khomy (%i): doc du lieu luc 9h va 11h
 
 [Timer]
-OnBootSec=2min
-OnUnitActiveSec=15min
-AccuracySec=30s
+OnCalendar=*-*-* 09,11:00:00 Asia/Ho_Chi_Minh
+AccuracySec=1min
 Persistent=true
 
 [Install]
