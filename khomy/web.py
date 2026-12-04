@@ -286,6 +286,99 @@ async def chay_ngay(req):
     return _json({"ok": True, "thong_bao": "Đã bắt đầu đọc dữ liệu, xem tab Nhật ký sau ít phút."})
 
 
+# ---------- Bước 2: bảng xử lý ----------
+TIEU_DE_XL = ["Tracking", "Note", "NgayVeKho", "Tracking đổi", "Kho", "Chuyến", "Ngày đóng chuyến",
+              "track đóng chuyến", "repack 1", "repack2", "Thùng", "noname"]
+COT_XL = ["tracking", "note", "ngay_ve_kho", "tracking_doi", "kho", "chuyen", "ngay_dong",
+          "track_dong", "repack1", "repack2", "thung", "noname"]
+LOC_XL = {
+    "chua_xep": "chuyen = 'Chưa xếp chuyến'",
+    "khong_scan": "note = 'Không scan'",
+    "xanh": "mau LIKE '%%xanh%%'",
+    "gio_tren": "mau LIKE '%%gio_tren%%'",
+    "tach_gop": "note IN ('Tách', 'Gộp')",
+    "hana": "kho = 'Hana'",
+}
+
+
+def _dk_xu_ly(req):
+    nid = int(req.query_params.get("nguon_id", 0))
+    dk, val = ["nguon_id = %s"], [nid]
+    loc = req.query_params.get("loc", "")
+    if loc in LOC_XL:
+        dk.append(LOC_XL[loc])
+    kho = req.query_params.get("kho", "")
+    if kho:
+        dk.append("kho = %s"); val.append(kho)
+    chuyen = req.query_params.get("chuyen", "")
+    if chuyen:
+        dk.append("chuyen = %s"); val.append(chuyen)
+    tim = (req.query_params.get("q") or "").strip()
+    if tim:
+        dk.append("(tracking ILIKE %s OR tracking_doi ILIKE %s OR track_dong ILIKE %s)")
+        val += [f"%{tim}%"] * 3
+    return " AND ".join(dk), val
+
+
+async def ds_nguon_xu_ly(req):
+    return _json(q("""SELECT n.id, n.ten, t.luc, t.thong_ke FROM nguon n JOIN ket_qua_tong t ON t.nguon_id = n.id
+                      ORDER BY n.bat DESC, n.id"""))
+
+
+async def xu_ly(req):
+    w, val = _dk_xu_ly(req)
+    nid = val[0]
+    p = _trang(req)
+    tong = q(f"SELECT count(*) AS n FROM ket_qua WHERE {w}", val, mot=True)["n"]
+    rows = q(f"SELECT stt, {', '.join(COT_XL)}, mau, cach_khop FROM ket_qua WHERE {w} ORDER BY stt "
+             f"LIMIT {TRANG} OFFSET %s", (*val, (p - 1) * TRANG))
+    dem = q("""SELECT count(*) AS tat_ca,
+                      count(*) FILTER (WHERE chuyen = 'Chưa xếp chuyến') AS chua_xep,
+                      count(*) FILTER (WHERE note = 'Không scan') AS khong_scan,
+                      count(*) FILTER (WHERE mau LIKE '%%xanh%%') AS xanh,
+                      count(*) FILTER (WHERE mau LIKE '%%gio_tren%%') AS gio_tren,
+                      count(*) FILTER (WHERE note IN ('Tách', 'Gộp')) AS tach_gop,
+                      count(*) FILTER (WHERE kho = 'Hana') AS hana
+               FROM ket_qua WHERE nguon_id = %s""", (nid,), mot=True)
+    kho = [r["kho"] for r in q("SELECT DISTINCT kho FROM ket_qua WHERE nguon_id = %s AND kho <> '' ORDER BY 1", (nid,))]
+    chuyen = [r["chuyen"] for r in q("""SELECT chuyen FROM ket_qua WHERE nguon_id = %s AND chuyen <> ''
+                                       GROUP BY chuyen ORDER BY min(stt)""", (nid,))]
+    return _json({"tong": tong, "trang": p, "moi_trang": TRANG, "dong": rows, "dem": dem, "kho": kho, "chuyen": chuyen})
+
+
+async def tai_xu_ly(req):
+    """Tải Excel đúng bộ lọc đang chọn, giữ màu."""
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    w, val = _dk_xu_ly(req)
+    rows = q(f"SELECT {', '.join(COT_XL)}, mau FROM ket_qua WHERE {w} ORDER BY stt", val)
+    ten = (q("SELECT ten FROM nguon WHERE id = %s", (val[0],), mot=True) or {"ten": "ket_qua"})["ten"]
+    wb = Workbook(); ws = wb.active; ws.title = "Xu ly"
+    ws.append(TIEU_DE_XL)
+    for c in ws[1]:
+        c.font = Font(bold=True)
+    ws.freeze_panes = "A2"
+    to = {"xanh": PatternFill("solid", fgColor="66FF33"), "chua_xep": PatternFill("solid", fgColor="FFC58A"),
+          "khong_scan": PatternFill("solid", fgColor="FFB3B3"), "hana": PatternFill("solid", fgColor="9FD8FF")}
+    to_gio = PatternFill("solid", fgColor="D9B3FF")
+    for i, r in enumerate(rows, 2):
+        ws.append([r[c] for c in COT_XL])
+        mau = r["mau"].split()
+        nen = next((to[m] for m in mau if m in to), None)
+        if nen:
+            for c in ws[i]:
+                c.fill = nen
+        if "gio_tren" in mau:
+            ws.cell(row=i, column=7).fill = to_gio
+    for col, rong in zip("ABCDEFGHIJKL", (36, 22, 20, 36, 11, 16, 20, 36, 20, 12, 8, 12)):
+        ws.column_dimensions[col].width = rong
+    buf = io.BytesIO(); wb.save(buf)
+    ten_file = "".join(ch if ch.isalnum() else "_" for ch in ten) + f"_{dt.date.today():%Y%m%d}.xlsx"
+    return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{ten_file}"'})
+
+
 routes = [
     Route("/", trang_chu),
     Route("/api/tong-quan", tong_quan),
@@ -301,6 +394,9 @@ routes = [
     Route("/api/lan-chay", ds_lan_chay),
     Route("/api/lan-chay/{id:int}", chi_tiet_lan_chay),
     Route("/api/chay-ngay", chay_ngay, methods=["POST"]),
+    Route("/api/xu-ly/nguon", ds_nguon_xu_ly),
+    Route("/api/xu-ly", xu_ly),
+    Route("/api/xu-ly/tai", tai_xu_ly),
 ]
 
 app = Starlette(routes=routes, middleware=[Middleware(DangNhap)])

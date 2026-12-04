@@ -1,0 +1,81 @@
+"""Chạy bước 2 cho mọi file Jen đang bật, ghi vào bảng ket_qua.
+
+Chạy tay:  venv/bin/python -m khomy.xu_ly
+Tự động:   gọi ở cuối khomy.ingest (sau mỗi lần đọc 9h/11h hoặc bấm "Chạy ngay").
+"""
+import json
+import logging
+import sys
+import time
+
+from . import config, xu_ly_jen
+
+log = logging.getLogger("khomy.xu_ly")
+COT_DB = ["tracking", "note", "ngay_ve_kho", "tracking_doi", "kho", "chuyen", "ngay_dong",
+          "track_dong", "repack1", "repack2", "thung", "noname", "mau", "cach_khop"]
+
+
+def _tabs(conn, nguon_id):
+    tabs = {}
+    with conn.cursor() as cur:
+        cur.execute("SELECT tab, o FROM raw_dong WHERE nguon_id = %s ORDER BY tab, dong", (nguon_id,))
+        for tab, o in cur.fetchall():
+            tabs.setdefault(tab, []).append(o)
+    return tabs
+
+
+def _noname(conn):
+    with conn.cursor() as cur:
+        cur.execute("""SELECT d.o FROM raw_dong d JOIN nguon n ON n.id = d.nguon_id
+                       WHERE n.bat AND n.kieu = 'NONAME' AND upper(trim(d.tab)) = 'VN'
+                       ORDER BY n.id, d.dong""")
+        return [r[0] for r in cur.fetchall()]
+
+
+def _hana(conn):
+    """Tab của mọi file kiểu HANA đang bật (tên tab kèm tên file để không trùng)."""
+    tabs = {}
+    with conn.cursor() as cur:
+        cur.execute("""SELECT n.ten, d.tab, d.o FROM raw_dong d JOIN nguon n ON n.id = d.nguon_id
+                       WHERE n.bat AND n.kieu = 'HANA' ORDER BY n.id, d.tab, d.dong""")
+        for ten, tab, o in cur.fetchall():
+            tabs.setdefault(f"{ten} | {tab}", []).append(o)
+    return tabs
+
+
+def chay(conn):
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, ten FROM nguon WHERE bat AND kieu = 'JEN' ORDER BY id")
+        ds = cur.fetchall()
+    nn = _noname(conn)
+    hana = _hana(conn)
+    for nid, ten in ds:
+        t0 = time.time()
+        try:
+            ra, tk = xu_ly_jen.xu_ly(_tabs(conn, nid), nn, hana)
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM ket_qua WHERE nguon_id = %s", (nid,))
+                with cur.copy("COPY ket_qua (nguon_id, stt, " + ", ".join(COT_DB) + ") FROM STDIN") as cp:
+                    for i, r in enumerate(ra, 1):
+                        cp.write_row((nid, i, *[r[c] for c in COT_DB]))
+                cur.execute("""INSERT INTO ket_qua_tong (nguon_id, luc, thong_ke) VALUES (%s, now(), %s)
+                               ON CONFLICT (nguon_id) DO UPDATE SET luc = now(), thong_ke = EXCLUDED.thong_ke""",
+                            (nid, json.dumps(tk, ensure_ascii=False)))
+            conn.commit()
+            log.info("Xử lý %s: %d dòng, chưa xếp chuyến %d, không scan %d | %.1fs",
+                     ten, tk["dong_ra"], tk["chua_xep"], tk["khong_scan"], time.time() - t0)
+        except Exception:
+            conn.rollback()
+            log.exception("Xử lý %s lỗi", ten)
+
+
+def main():
+    import psycopg
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    with psycopg.connect(config.DATABASE_URL) as conn:
+        chay(conn)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

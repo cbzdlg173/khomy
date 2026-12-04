@@ -1,0 +1,367 @@
+"""Bước 2 – xử lý file kho kiểu Jen (vd "VMC 9/2026") thành bảng theo dõi.
+
+Đầu vào: các tab thô của file (tab kho, REPACK*, tab chuyến) + các dòng tab VN của file noname.
+Đầu ra: danh sách dòng kết quả, mỗi dòng là một dict (xem COT).
+
+Quy ước (đã chốt với người dùng 04/12/2026):
+- Tab kho: mỗi khối scan 3 cột cạnh nhau = [ngày về kho, tracking, tracking đổi].
+- Tab REPACK*: [giờ repack, mã, loại hàng].
+    * Gộp: dòng mã kiện ngắn (vd 10038) có loại hàng, ngay sau là các dòng tracking để trống loại hàng.
+    * Tách: dòng "<đuôi tracking>-n" (vd 79477-1) ngay sau dòng repack của tracking gốc.
+- Tab chuyến: tab có dòng "V1", "V2"… (mở thùng); các dòng sau thuộc thùng đó.
+  Dòng trống giờ thì lấy giờ dòng trên và đánh dấu để tô màu khác.
+- Một tracking scan ở 2 tab kho thì giữ nguyên 2 dòng.
+- Tracking đổi: thêm một dòng ngay dưới, Note "Tracking đổi của …".
+"""
+import datetime as dt
+import re
+
+COT = ["tracking", "note", "ngay_ve_kho", "tracking_doi", "kho", "chuyen", "ngay_dong",
+       "track_dong", "repack1", "repack2", "thung", "noname", "mau", "cach_khop"]
+
+CHUA_XEP = "Chưa xếp chuyến"
+KHONG_SCAN = "Không scan"
+
+_re_v = re.compile(r"V\d+", re.I)
+_re_wm_day_du = re.compile(r"([A-Z]\d{5})E\d{2,4}")
+_re_wm_ngan = re.compile(r"[A-Z]\d{5}")
+_re_manh = re.compile(r"([A-Z0-9]{4,10})-(\d{1,2})")
+_re_ma_gop = re.compile(r"\d{3,6}")
+_re_ghi_chu_cat = re.compile(r"KG|KIEN|CIGAR|PHONE|LAP|BAO\s*TH|BOX", re.I)
+_re_ngay = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?")
+
+
+# ---------------- tiện ích ----------------
+def doc_ngay(s):
+    m = _re_ngay.match((s or "").strip())
+    if not m:
+        return None
+    d, mo, y, h, mi, se = m.groups()
+    try:
+        return dt.datetime(int(y), int(mo), int(d), int(h or 0), int(mi or 0), int(se or 0))
+    except ValueError:
+        return None
+
+
+def hien_thi(s):
+    """Chữ để hiển thị: bỏ ký tự ẩn của máy scan, bỏ khoảng trắng thừa."""
+    return (s or "").replace("\x1d", "").strip()
+
+
+def chuan(s):
+    """Khóa so khớp: viết hoa, bỏ ký tự ẩn/khoảng trắng, bỏ ghi chú trong ngoặc có chữ."""
+    s = (s or "").replace("\x1d", "")
+    s = re.sub(r"\((?=[^)]*[^\d)])[^)]*\)", "", s)          # (ghi chú) có chữ -> bỏ
+    s = re.sub(r"[\s()]", "", s).upper()
+    return s
+
+
+def cac_khoa(raw):
+    """Các khóa của một mã: dạng chuẩn + phần tracking USPS nếu có tiền tố 420+ZIP."""
+    k = chuan(raw)
+    if not k:
+        return set()
+    ks = {k}
+    if k.startswith("420") and k.isdigit():
+        if "\x1d" in (raw or ""):
+            loi = chuan(raw.split("\x1d", 1)[1])
+            if loi:
+                ks.add(loi)
+        for n in (8, 12):                                    # 420 + ZIP5 / ZIP9
+            loi = k[n:]
+            if len(loi) in (22, 26, 30) and loi[0] == "9":
+                ks.add(loi)
+    return ks
+
+
+def la_ghi_chu_cat(raw):
+    """Dòng ghi chú cắt chuyến trong tab chuyến, vd "37KIEN 579.7KG", "18.35KG CIGAR", "87LAP, 26PHONE"."""
+    t = (raw or "").strip()
+    return bool(_re_ghi_chu_cat.search(t)) and bool(re.search(r"[\s,]|\dKG", t, re.I))
+
+
+def la_ma(raw):
+    """Có phải một mã hàng không (loại 'WALMART', '29.8', ô trống…)."""
+    k = chuan(raw)
+    return len(k) >= 4 and any(c.isdigit() for c in k) and not re.fullmatch(r"\d{1,3}(\.\d+)?|\d+\.\d+", k)
+
+
+# ---------------- phân loại tab ----------------
+def la_tab_chuyen(rows):
+    return any(len(o) > 1 and _re_v.fullmatch(o[1].strip()) for o in rows[:60])
+
+
+def phan_loai_tab(tabs):
+    kho, repack, chuyen = [], [], []
+    for ten, rows in tabs.items():
+        if ten.strip().upper().startswith("REPACK"):
+            repack.append(ten)
+        elif la_tab_chuyen(rows):
+            chuyen.append(ten)
+        else:
+            kho.append(ten)
+    return kho, repack, chuyen
+
+
+# ---------------- xử lý chính ----------------
+class _Hang:
+    __slots__ = ("id", "kho", "dong", "ngay", "ngay_dt", "tracking", "doi", "khoa", "khoa_doi",
+                 "repack", "chuyen", "noname", "ghi_chu")
+
+    def __init__(self, i, kho, dong, ngay, tracking, doi):
+        self.id, self.kho, self.dong = i, kho, dong
+        self.ngay, self.ngay_dt = hien_thi(ngay), doc_ngay(ngay)
+        self.tracking, self.doi = hien_thi(tracking), hien_thi(doi)
+        self.khoa, self.khoa_doi = cac_khoa(tracking), cac_khoa(doi)
+        self.repack = ""
+        self.chuyen = []          # [(entry, cach, manh)]
+        self.noname = ""
+        self.ghi_chu = ""
+
+
+def _tao_bo_khop(hang):
+    """Tạo hàm khớp mã cho danh sách hàng: đúng mã -> wm -> đuôi số. Trả hàm(raw, mốc) -> [(hàng, cách)]."""
+    theo_khoa = {}                    # khóa -> [(hàng, là_mã_đổi)]
+    duoi = {n: {} for n in range(5, 11)}
+    wm6 = {}
+    theo_id = {}
+    for h in hang:
+        theo_id[h.id] = h
+        for ks, la_doi in ((h.khoa, False), (h.khoa_doi, True)):
+            for k in ks:
+                theo_khoa.setdefault(k, []).append((h, la_doi))
+                for n in range(5, 11):
+                    if len(k) >= n:
+                        duoi[n].setdefault(k[-n:], set()).add(h.id)
+                if _re_wm_day_du.fullmatch(k) or _re_wm_ngan.fullmatch(k):
+                    wm6.setdefault(k[:6], set()).add(h.id)
+
+    def khop(raw, moc=None):
+        ks = cac_khoa(raw)
+        if not ks:
+            return []
+        kq = {}
+        for k in ks:
+            for h, la_doi in theo_khoa.get(k, ()):
+                kq.setdefault(h.id, (h, "doi" if la_doi else "khop"))
+        if kq:
+            return list(kq.values())
+        k = chuan(raw)
+        if (_re_wm_day_du.fullmatch(k) or _re_wm_ngan.fullmatch(k)) and k[:6] in wm6:
+            return [(theo_id[i], "wm") for i in sorted(wm6[k[:6]])]
+        # Mã ngắn (≤10 ký tự, vd "158015") chính là đuôi -> khớp theo đúng độ dài của nó.
+        # Mã dài khác hẳn -> chỉ chấp nhận khi trùng đủ 10 ký tự cuối (tránh trùng đuôi 5–6 số ngẫu nhiên).
+        for n in ([len(k)] if 5 <= len(k) <= 10 else [10] if len(k) > 10 else []):
+            ids = duoi[n].get(k[-n:], set())
+            if moc:
+                ids = {i for i in ids if not theo_id[i].ngay_dt or theo_id[i].ngay_dt <= moc + dt.timedelta(days=1)}
+            trks = {theo_id[i].tracking.upper() for i in ids}
+            if len(trks) == 1:
+                return [(theo_id[i], "duoi") for i in sorted(ids)]
+            if len(trks) > 1:
+                return []          # nhiều hàng trùng đuôi: không đoán
+        return []
+    return khop
+
+
+def doc_hana(hana_tabs, id_bat_dau):
+    """Hàng của kho Hana từ các tab có chữ SCAN (SCAN DAILY…, Scan Giao Tri).
+    Mỗi khối 4 cột = [ngày giờ scan, tracking, tracking phụ, ghi chú]. Một tracking chỉ giữ một hàng:
+    ngày về kho = lần scan sớm nhất ở tab SCAN DAILY, kèm ngày ở tab "Scan Giao Tri" (lô gửi sang Jen)."""
+    gop = {}
+    for ten, rows in (hana_tabs or {}).items():
+        if "SCAN" not in ten.upper():
+            continue
+        giao = "GIAO" in ten.upper()
+        dau = rows[0] if rows else []
+        khoi = [i for i, c in enumerate(dau) if c.strip().lower().startswith("ngày giờ")] or [0]
+        for o in rows:
+            for b in khoi:
+                ngay, trk = (o[b] if b < len(o) else ""), (o[b + 1] if b + 1 < len(o) else "")
+                phu = o[b + 2] if b + 2 < len(o) else ""
+                if not doc_ngay(ngay) or not la_ma(trk):
+                    continue
+                if not la_ma(phu) or cac_khoa(phu) & cac_khoa(trk):
+                    phu = ""
+                k = chuan(trk)
+                g = gop.setdefault(k, {"trk": trk, "phu": "", "ve": None, "giao": None})
+                g["phu"] = g["phu"] or phu
+                d = doc_ngay(ngay)
+                if giao:
+                    if not g["giao"] or d < doc_ngay(g["giao"]):
+                        g["giao"] = hien_thi(ngay)
+                elif not g["ve"] or d < doc_ngay(g["ve"]):
+                    g["ve"] = hien_thi(ngay)
+    hang = []
+    for g in gop.values():
+        h = _Hang(id_bat_dau + len(hang), "Hana", 0, g["ve"] or g["giao"] or "", g["trk"], g["phu"])
+        h.ghi_chu = "Hana chuyển sang" + (f" {g['giao'].split(' ')[0]}" if g["giao"] else "")
+        hang.append(h)
+    return hang
+
+
+def xu_ly(tabs, noname_rows=(), hana_tabs=None):
+    """tabs: {tên tab: [mảng ô]} của một file Jen. noname_rows: các dòng tab VN file noname.
+    Trả về (dòng kết quả, thống kê)."""
+    tab_kho, tab_repack, tab_chuyen = phan_loai_tab(tabs)
+    hana = []                 # hàng Hana gửi sang, tạo khi cần
+    khop_hana = None
+
+    # 1. Hàng trong kho
+    hang = []
+    for ten in tab_kho:
+        for so_dong, o in enumerate(tabs[ten], 1):
+            for b in range(0, len(o), 3):
+                ngay, trk = o[b], (o[b + 1] if b + 1 < len(o) else "")
+                doi = o[b + 2] if b + 2 < len(o) else ""
+                if not la_ma(trk) and la_ma(doi):     # cột tracking trống, mã nằm ở cột thứ 3
+                    trk, doi = doi, ""
+                if not la_ma(trk):
+                    continue
+                if not la_ma(doi) or cac_khoa(doi) & cac_khoa(trk):
+                    doi = ""
+                hang.append(_Hang(len(hang), ten, so_dong, ngay, trk, doi))
+
+    khop_co_ban = _tao_bo_khop(hang)
+
+    # 2. Repack: giờ repack, nhóm gộp, mảnh tách
+    gop = {}        # khóa mã kiện gộp -> [mã con]
+    manh = {}       # khóa mảnh "79477-1" -> (mã gốc hoặc None, giờ repack)
+    gio_repack_ma = {}
+    for ten in tab_repack:
+        rows = [o for o in tabs[ten] if len(o) > 1 and o[1].strip()]
+        for i, o in enumerate(rows):
+            gio, ma = o[0].strip(), o[1].strip()
+            loai = o[2].strip() if len(o) > 2 else ""
+            k = chuan(ma)
+            gio_repack_ma.setdefault(k, gio)
+            # gộp
+            if loai and _re_ma_gop.fullmatch(k) and i + 1 < len(rows) and not (rows[i + 1][2].strip() if len(rows[i + 1]) > 2 else ""):
+                con, j = [], i + 1
+                while j < len(rows) and not (rows[j][2].strip() if len(rows[j]) > 2 else ""):
+                    con.append(rows[j][1].strip())
+                    j += 1
+                gop[k] = con
+                continue
+            # tách
+            m = _re_manh.fullmatch(k)
+            if m:
+                goc = None
+                for j in range(i - 1, max(-1, i - 40), -1):
+                    kj = chuan(rows[j][1])
+                    if not _re_manh.fullmatch(kj) and kj.endswith(m.group(1)):
+                        goc = rows[j][1].strip()
+                        break
+                manh[k] = (goc, gio)
+                continue
+            for h, _ in khop_co_ban(ma, doc_ngay(gio)):
+                if not h.repack:
+                    h.repack = gio
+
+    # 3. Tab chuyến
+    khong_scan = []
+    for ten in tab_chuyen:
+        thung, gio_truoc = "", ""
+        for o in tabs[ten]:
+            ma = o[1].strip() if len(o) > 1 else ""
+            gio = o[0].strip() if o else ""
+            if _re_v.fullmatch(ma):
+                thung = ma.upper()
+                if gio:
+                    gio_truoc = gio
+                continue
+            if not la_ma(ma) or la_ghi_chu_cat(ma):
+                continue
+            gio_tren = False
+            if not gio:
+                gio, gio_tren = gio_truoc, True
+            else:
+                gio_truoc = gio
+            e = {"chuyen": ten, "ngay_dong": gio, "gio_tren": gio_tren, "track_dong": hien_thi(ma), "thung": thung}
+            moc = doc_ngay(gio)
+            k = chuan(ma)
+            khop = []
+            if k in gop:
+                for con in gop[k]:
+                    khop += [(h, "gop", None) for h, _ in khop_co_ban(con, moc)]
+            elif k in manh:
+                goc, gio_rp = manh[k]
+                nguon = goc or _re_manh.fullmatch(k).group(1)
+                khop = [(h, "tach", gio_rp) for h, _ in khop_co_ban(nguon, moc)]
+            if not khop:
+                khop = [(h, c, None) for h, c in khop_co_ban(ma, moc)]
+            if not khop and hana_tabs:
+                if khop_hana is None:
+                    hana = doc_hana(hana_tabs, 10 ** 7)
+                    khop_hana = _tao_bo_khop(hana)
+                khop = [(h, c, None) for h, c in khop_hana(ma, moc)]
+                for h, _, _ in khop:
+                    h.repack = h.repack or gio_repack_ma.get(k, "")
+            if not khop:
+                e["repack"] = gio_repack_ma.get(k, "")
+                khong_scan.append(e)
+                continue
+            for h, cach, gio_rp in khop:
+                h.chuyen.append((e, cach, gio_rp))
+
+    hang += [h for h in hana if h.chuyen]       # chỉ đưa hàng Hana đã lên chuyến Jen vào bảng
+
+    # 4. noname
+    nn = {}
+    for o in noname_rows:
+        ngay = o[0].strip().split(" ")[0] if o else ""
+        for c in o[1:3]:
+            for k in cac_khoa(c):
+                nn.setdefault(k, ngay)
+    for h in hang:
+        for k in h.khoa | h.khoa_doi:
+            if k in nn:
+                h.noname = nn[k]
+                break
+
+    # 5. Dựng bảng
+    xa = dt.datetime(9999, 1, 1)
+    hang.sort(key=lambda h: (h.ngay_dt or xa, h.id))
+    ra = []
+    for h in hang:
+        def thu_tu(x):
+            m = _re_manh.fullmatch(chuan(x[0]["track_dong"])) if x[1] == "tach" else None
+            return (int(m.group(2)) if m else 0, doc_ngay(x[0]["ngay_dong"]) or xa)
+        ds = sorted(h.chuyen, key=thu_tu) or [(None, "", None)]
+        for e, cach, gio_rp in ds:
+            mau = []
+            if e is None:
+                mau.append("chua_xep")
+            elif h.ghi_chu:
+                mau.append("hana")
+            elif cach != "khop" or h.doi:
+                mau.append("xanh")
+            if e and e["gio_tren"]:
+                mau.append("gio_tren")
+            dong = {
+                "tracking": h.tracking,
+                "note": h.ghi_chu or {"tach": "Tách", "gop": "Gộp", "wm": "wm"}.get(cach, ""),
+                "ngay_ve_kho": h.ngay, "tracking_doi": h.doi, "kho": h.kho,
+                "chuyen": e["chuyen"] if e else CHUA_XEP, "ngay_dong": e["ngay_dong"] if e else "",
+                "track_dong": e["track_dong"] if e else "", "repack1": gio_rp or h.repack, "repack2": "",
+                "thung": e["thung"] if e else "", "noname": h.noname, "mau": " ".join(mau), "cach_khop": cach,
+            }
+            ra.append(dong)
+            if h.doi:
+                ra.append({**dong, "tracking": h.doi, "tracking_doi": "",
+                           "note": f"Tracking đổi của {h.tracking}"})
+    for e in sorted(khong_scan, key=lambda e: doc_ngay(e["ngay_dong"]) or xa):
+        ra.append({"tracking": "", "note": KHONG_SCAN, "ngay_ve_kho": "", "tracking_doi": "", "kho": "",
+                   "chuyen": e["chuyen"], "ngay_dong": e["ngay_dong"], "track_dong": e["track_dong"],
+                   "repack1": e["repack"], "repack2": "", "thung": e["thung"], "noname": "",
+                   "mau": "khong_scan" + (" gio_tren" if e["gio_tren"] else ""), "cach_khop": ""})
+
+    tk = {
+        "tab_kho": tab_kho, "tab_repack": tab_repack, "tab_chuyen": tab_chuyen,
+        "hang_kho": len(hang), "dong_ra": len(ra),
+        "chua_xep": sum(1 for r in ra if r["chuyen"] == CHUA_XEP),
+        "khong_scan": len(khong_scan),
+        "hana": sum(1 for h in hana if h.chuyen),
+        "nhom_gop": len(gop), "manh_tach": len(manh),
+    }
+    return ra, tk

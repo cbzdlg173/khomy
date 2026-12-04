@@ -39,6 +39,11 @@
   .msg { padding:8px 10px; border-radius:6px; margin-top:8px; }
   .msg.ok { background:#dafbe1; } .msg.err { background:#ffebe9; }
   .hl { background:#fff3b0; }
+  tr.xanh td { background:#c9f7b5; } tr.chua_xep td { background:#ffe0bd; } tr.khong_scan td { background:#ffd1d1; } tr.hana td { background:#cfeaff; }
+  td.gio_tren { background:#e4ccff !important; }
+  .chip { cursor:pointer; padding:4px 10px; border-radius:14px; border:1px solid var(--bd); background:#fff; font-size:13px; }
+  .chip.on { background:#111827; color:#fff; border-color:#111827; }
+  .chu { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin:0 3px 0 10px; }
   dialog { border:1px solid var(--bd); border-radius:8px; max-width:640px; width:95%; }
 </style>
 </head>
@@ -47,6 +52,7 @@
   <b>Kho Mỹ</b>
   <nav id="nav">
     <a href="#tong-quan">Tổng quan</a>
+    <a href="#xu-ly">Xử lý</a>
     <a href="#tim">Tìm mã</a>
     <a href="#du-lieu">Dữ liệu</a>
     <a href="#da-xoa">Dòng đã xóa</a>
@@ -134,6 +140,55 @@ async function tongQuan() {
     try { const r = await api('/api/chay-ngay', {}); e.target.insertAdjacentHTML('afterend', `<span class="ok"> ${esc(r.thong_bao)}</span>`); }
     catch (x) { loi(x); }
   };
+}
+
+
+/* ---------- Xử lý (bước 2) ---------- */
+async function xuLy() {
+  const ds = await api('/api/xu-ly/nguon');
+  if (!ds.length) { main.innerHTML = '<div class="card mu">Chưa có kết quả xử lý. Bấm “Chạy ngay” ở Tổng quan.</div>'; return; }
+  main.innerHTML = `<div class="card">
+    <div class="bar">
+      <select id="ng">${ds.map(n => `<option value="${n.id}">${esc(n.ten)}</option>`).join('')}</select>
+      <select id="kho"></select><select id="chuyen"></select>
+      <input type="text" id="q" placeholder="Tìm tracking / mã đóng chuyến…"><button id="go">Lọc</button>
+      <button class="pri" id="tai">Tải Excel</button>
+    </div>
+    <div class="bar" id="chips"></div>
+    <div class="mu" style="margin-bottom:8px" id="capnhat"></div>
+    <div class="mu" style="margin-bottom:8px">
+      <span class="chu" style="background:#c9f7b5;margin-left:0"></span>khớp gián tiếp (tracking đổi, mã wm, đuôi số, tách, gộp)
+      <span class="chu" style="background:#ffe0bd"></span>chưa xếp chuyến
+      <span class="chu" style="background:#ffd1d1"></span>không scan
+      <span class="chu" style="background:#cfeaff"></span>hàng Hana chuyển sang
+      <span class="chu" style="background:#e4ccff"></span>giờ đóng chuyến lấy dòng trên</div>
+    <div id="kq"></div></div>`;
+  let loc = sessionStorage.xlLoc || '';
+  const ng = $('#ng'); if (sessionStorage.xlNguon && ds.some(n => n.id == sessionStorage.xlNguon)) ng.value = sessionStorage.xlNguon;
+  const thamSo = p => `nguon_id=${ng.value}&loc=${loc}&kho=${encodeURIComponent($('#kho').value)}&chuyen=${encodeURIComponent($('#chuyen').value)}&q=${encodeURIComponent($('#q').value.trim())}&trang=${p}`;
+  const NHAN = [['', 'Tất cả', 'tat_ca'], ['chua_xep', 'Chưa xếp chuyến', 'chua_xep'], ['khong_scan', 'Không scan', 'khong_scan'],
+                ['xanh', 'Khớp gián tiếp', 'xanh'], ['tach_gop', 'Tách / Gộp', 'tach_gop'], ['hana', 'Hana chuyển sang', 'hana'], ['gio_tren', 'Giờ lấy dòng trên', 'gio_tren']];
+  const xem = async (p, napLoc) => {
+    sessionStorage.xlNguon = ng.value; sessionStorage.xlLoc = loc;
+    const d = await api('/api/xu-ly?' + thamSo(p));
+    if (napLoc) {
+      const giu = (id, ds, ten) => { const v = $(id).value; $(id).innerHTML = `<option value="">${ten}</option>` + ds.map(x => `<option>${esc(x)}</option>`).join(''); if (ds.includes(v)) $(id).value = v; };
+      giu('#kho', d.kho, 'Tất cả kho'); giu('#chuyen', d.chuyen, 'Tất cả chuyến');
+      const n = ds.find(x => x.id == ng.value);
+      $('#capnhat').innerHTML = `Xử lý lúc ${tg(n.luc)} · ${so(n.thong_ke.hang_kho)} lượt scan kho · ${n.thong_ke.tab_chuyen.length} chuyến`;
+    }
+    $('#chips').innerHTML = NHAN.map(([k, t, f]) => `<span class="chip ${k === loc ? 'on' : ''}" data-k="${k}">${t} (${so(d.dem[f])})</span>`).join('');
+    $('#chips').querySelectorAll('.chip').forEach(c => c.onclick = () => { loc = c.dataset.k; xem(1); });
+    $('#kq').innerHTML = `<div class="wrap"><table class="raw"><tr><th>#</th><th>Tracking</th><th>Note</th><th>NgayVeKho</th><th>Tracking đổi</th><th>Kho</th><th>Chuyến</th><th>Ngày đóng chuyến</th><th>track đóng chuyến</th><th>repack 1</th><th>repack2</th><th>Thùng</th><th>noname</th></tr>
+      ${d.dong.map(r => `<tr class="${esc(r.mau)}"><td class="n">${r.stt}</td><td>${esc(r.tracking)}</td><td>${esc(r.note)}</td><td>${esc(r.ngay_ve_kho)}</td><td>${esc(r.tracking_doi)}</td><td>${esc(r.kho)}</td><td>${esc(r.chuyen)}</td>
+        <td class="${r.mau.includes('gio_tren') ? 'gio_tren' : ''}">${esc(r.ngay_dong)}</td><td>${esc(r.track_dong)}</td><td>${esc(r.repack1)}</td><td>${esc(r.repack2)}</td><td>${esc(r.thung)}</td><td>${esc(r.noname)}</td></tr>`).join('')}</table></div>`;
+    $('#kq').append(nutTrang(d, xem));
+  };
+  ng.onchange = () => { $('#kho').value = ''; $('#chuyen').value = ''; xem(1, true); };
+  $('#kho').onchange = $('#chuyen').onchange = $('#go').onclick = () => xem(1);
+  $('#q').onkeydown = e => { if (e.key === 'Enter') xem(1); };
+  $('#tai').onclick = () => { location.href = '/api/xu-ly/tai?' + thamSo(1); };
+  xem(1, true);
 }
 
 /* ---------- Tìm mã ---------- */
@@ -318,7 +373,7 @@ async function nhatKy() {
   });
 }
 
-const TRANG = {'tong-quan': tongQuan, 'tim': timMa, 'du-lieu': duLieu, 'da-xoa': daXoa, 'nguon': nguon, 'nhat-ky': nhatKy};
+const TRANG = {'tong-quan': tongQuan, 'xu-ly': xuLy, 'tim': timMa, 'du-lieu': duLieu, 'da-xoa': daXoa, 'nguon': nguon, 'nhat-ky': nhatKy};
 async function dinhTuyen() {
   const k = location.hash.slice(1) || 'tong-quan';
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + k));

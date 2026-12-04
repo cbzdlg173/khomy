@@ -16,11 +16,14 @@ khomy/
   khomy/db.py          ghi vào Postgres
   khomy/ingest.py      chương trình chính: python -m khomy.ingest
   khomy/lich_su.py     so lần trước/lần này: giữ 'thấy lần đầu', tìm dòng kho đã xóa
+  khomy/xu_ly_jen.py   bước 2: xử lý file kiểu Jen (kho/repack/chuyến) thành bảng theo dõi
+  khomy/xu_ly.py       chạy bước 2 cho mọi file Jen, ghi bảng ket_qua: python -m khomy.xu_ly
   khomy/web.py         giao diện web: python -m khomy.web
   khomy/static/        trang giao diện
   sql/001_schema.sql   tạo bảng + 4 nguồn (chạy lại nhiều lần không sao)
   sql/002_tai_khoan.sql  thêm cột chọn tài khoản đọc cho từng nguồn
   sql/003_lich_su_va_nguon.sql  lịch sử dòng bị xóa + quản lý link nguồn
+  sql/004_ket_qua.sql  bảng kết quả bước 2
   sql/kiem_tra.sql     câu lệnh kiểm tra nhanh
   tools/cap_quyen.py   cấp quyền đọc bằng tài khoản cá nhân (chạy 1 lần trên Windows)
   deploy/              file systemd (đọc 9h/11h, web)
@@ -75,7 +78,7 @@ cp .env.example .env
 nano .env            # sửa mật khẩu DB, đặt KHOMY_WEB_PASSWORD
 
 # 4. Tạo bảng (chạy lại nhiều lần không sao, chạy đủ theo thứ tự)
-for f in sql/001_schema.sql sql/002_tai_khoan.sql sql/003_lich_su_va_nguon.sql; do
+for f in sql/001_schema.sql sql/002_tai_khoan.sql sql/003_lich_su_va_nguon.sql sql/004_ket_qua.sql; do
   psql -h localhost -U khomy -d khomy -v ON_ERROR_STOP=1 -f $f || break
 done
 
@@ -140,6 +143,27 @@ Cài một lần:
 
 Thu hồi quyền: myaccount.google.com → Bảo mật → Ứng dụng bên thứ ba → khomy → Xóa quyền truy cập.
 
+## Bước 2: bảng xử lý file Jen
+
+Sau mỗi lần đọc (9h/11h hoặc *Chạy ngay*), mọi nguồn kiểu **JEN** đang bật được xử lý lại thành bảng
+`ket_qua`, xem ở trang **Xử lý** trên web (lọc, tìm, tải Excel có màu). Chạy tay: `venv/bin/python -m khomy.xu_ly`.
+
+Quy luật (chốt 04/12/2026):
+- Tab kho: mỗi khối scan 3 cột = ngày về kho, tracking, tracking đổi. Cột tracking trống mà cột 3 có mã thì lấy cột 3.
+- Tracking đổi: thêm một dòng ngay dưới, Note "Tracking đổi của …", cùng thông tin chuyến.
+- Tab REPACK*: giờ repack. **Gộp** = dòng mã kiện ngắn (vd 10038) có loại hàng, ngay sau là các dòng
+  tracking để trống loại hàng. **Tách** = dòng `<đuôi>-n` (vd 79477-1) sau dòng repack của tracking gốc.
+- Tab chuyến = tab có dòng `V1`, `V2`… (mở thùng). Giữ nguyên tên tab. Dòng trống giờ lấy giờ dòng trên (tô tím).
+- Khớp: đúng mã (kể cả 420+ZIP) → mã wm ngắn (6 ký tự đầu) → đuôi số (mã ngắn ≤10 ký tự khớp theo đủ độ dài,
+  mã dài phải trùng 10 số cuối; chỉ nhận khi duy nhất và ngày về kho không sau ngày đóng chuyến).
+- Dòng ghi chú cắt chuyến trong tab chuyến (vd "37KIEN 579.7KG", "18.35KG CIGAR", "87LAP, 26PHONE") được bỏ qua.
+- Note: Tách / Gộp / wm (mã wm ngắn khớp mã đầy đủ khi đóng chuyến) / Tracking đổi của … / Không scan.
+- Tô màu: xanh = khớp gián tiếp, cam = chưa xếp chuyến, đỏ = không scan, tím (ô ngày đóng) = giờ lấy dòng trên.
+- noname: ngày (không giờ) ở tab VN của file noname.
+- Hàng Hana chuyển sang Jen: mã ở chuyến Jen không có trong kho Jen thì tìm ở các tab SCAN của file Hana
+  (khối 4 cột: ngày giờ, tracking, tracking phụ, ghi chú). Kho = "Hana", NgayVeKho = lần scan sớm nhất ở
+  SCAN DAILY, Note "Hana chuyển sang <ngày ở tab Scan Giao Tri>", tô xanh dương.
+
 ## Giao diện web
 
 Chạy nền trên VPS, chỉ nghe `127.0.0.1` (không mở cổng ra internet), có mật khẩu (`KHOMY_WEB_USER`,
@@ -155,6 +179,7 @@ Mở từ máy Windows: chạy trong PowerShell (để cửa sổ mở)
 `ssh -N -L 8091:127.0.0.1:8091 root@103.163.219.238` rồi vào trình duyệt **http://localhost:8091**.
 
 Các trang:
+- **Xử lý**: bảng theo dõi từng tracking (bước 2), lọc chưa xếp chuyến / không scan…, tải Excel.
 - **Tổng quan**: mỗi nguồn bao nhiêu dòng, đọc lúc nào, nội dung đổi lúc nào, lỗi lần gần nhất, nút *Chạy ngay*.
 - **Tìm mã**: tìm một mã trong tất cả file, cả những dòng kho đã xóa.
 - **Dữ liệu**: xem nguyên văn từng tab, có lọc và phân trang.
