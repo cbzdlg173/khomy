@@ -1,0 +1,52 @@
+# khomy – ghi chú cho Claude Code
+
+Người dùng: Tran Dat (vận chuyển hàng Mỹ → VN). Trả lời tiếng Việt, ngắn gọn.
+
+**Quy tắc làm việc:** đưa kế hoạch cụ thể (các bước, cần chuẩn bị gì) để người dùng chốt rồi mới viết code; làm từng bước; nghe hết yêu cầu rồi mới xử lý. Tiết kiệm token, không chạy agent ngầm.
+
+## Hệ thống
+
+Đọc các Google Sheet kho Mỹ → Postgres trên VPS → xử lý đối chiếu → web xem kết quả.
+
+- VPS: `root@103.163.219.238` (dùng chung với soibds nhưng tách riêng: DB `khomy`, role `khomy`, thư mục `/opt/khomy/{staging,prod}`, secrets `/opt/khomy/secrets` chmod 600). Đang chạy bản **staging**, nhánh `dev`.
+- Repo private GitHub `cbzdlg173/khomy`; bản trên Windows `C:\Users\ADMIN\khomy`.
+- **Không đẩy** `.env`, file `.json` (khóa bot, `client_secret.json`, `fastmuaho_token.json`) hay dữ liệu khách lên GitHub. Dữ liệu xuất để thử đặt ở `C:\Users\ADMIN\khomy_data` (ngoài repo).
+
+## Nguồn
+
+Bảng `nguon`, quản lý ở trang web **Nguồn** (không sửa code).
+
+| Kiểu   | File                          | Tài khoản đọc |
+|--------|-------------------------------|---------------|
+| JEN    | VMC 9/2026 (file gốc kho Jen) | user = fastmuaho@gmail.com (OAuth, token `/opt/khomy/secrets/fastmuaho_token.json`) |
+| NONAME | NONAME 2026 (chỉ dùng tab VN) | fastmuaho |
+| HANA   | Kho Hana 7939                 | bot = crawler-bot@crawl-real-estate.iam.gserviceaccount.com |
+| VN     | Hàng về VN                    | bot |
+
+Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu trữ, giữ dữ liệu).
+
+## Luồng chạy
+
+- `python -m khomy.ingest` (systemd timer `khomy-ingest@staging`, 9:00 và 11:00 giờ VN): đọc mọi tab, tab không đổi (md5) thì bỏ qua; lưu `raw_dong` (+ `lan_dau_thay`), dòng kho xóa vào `dong_da_xoa` (+ `con_o_tab`); cuối cùng gọi `xu_ly.chay()`.
+- `python -m khomy.xu_ly`: bước 2, mọi nguồn JEN đang bật → bảng `ket_qua` (+ `ket_qua_tong`).
+- `python -m khomy.web` (systemd `khomy-web@staging`, `127.0.0.1:8091`, Basic auth từ `.env`). Mở từ Windows: `ssh -N -L 8091:127.0.0.1:8091 root@103.163.219.238` → http://localhost:8091
+- SQL migration chạy theo thứ tự `sql/001…004` (chạy lại không sao). Trên VPS lấy chuỗi kết nối:
+  ```sh
+  U=$(grep '^KHOMY_DATABASE_URL' .env | cut -d= -f2- | tr -d '"'); psql "$U" -f sql/00x_….sql
+  ```
+  (mật khẩu DB có `@` nên `.env` dùng dạng `host=… password=…`).
+
+## Bước 2 – quy luật xử lý file Jen (`khomy/xu_ly_jen.py`, chốt 04/12/2026)
+
+- **Tab kho** (1038, 16027, 4914, 5322+5339, 7939, GIANG): khối 3 cột = ngày về kho, tracking, tracking đổi. Ô tracking trống mà cột 3 có mã → lấy cột 3. Một tracking ở 2 tab kho → giữ 2 dòng.
+- **Tracking đổi** → thêm dòng ngay dưới, Note "Tracking đổi của …", cùng thông tin chuyến.
+- **REPACK1** (repack2 hiện không có người làm, cột để trống): `[giờ, mã, loại hàng]`.
+  - Gộp: dòng mã kiện ngắn (vd 10038, 9001) có loại hàng + các dòng ngay sau để trống loại hàng.
+  - Tách: `<đuôi>-n` (vd 79477-1) sau dòng repack của tracking gốc; mỗi kiện một dòng.
+- **Tab chuyến** = tab có dòng V1, V2… (mở thùng). Giữ nguyên tên tab (51, V58(59)…). Dòng trống giờ → lấy giờ dòng trên, tô tím ô Ngày đóng. Bỏ dòng ghi chú cắt chuyến ("37KIEN 579.7KG", "18.35KG CIGAR"…).
+- **Khớp:** đúng mã (cả dạng 420+ZIP) → wm ngắn X76288 ↔ x76288E6952 (Note "wm") → đuôi số (mã ≤10 ký tự khớp đủ độ dài; mã dài phải trùng 10 số cuối; duy nhất, ngày về kho ≤ ngày đóng).
+- Không thấy trong kho Jen → tìm ở tab **SCAN** của file Hana (Kho "Hana", NgayVeKho = SCAN DAILY sớm nhất, Note "Hana chuyển sang <ngày Scan Giao Tri>", tô xanh dương). Vẫn không thấy → "Không scan".
+- Kho có mà chưa lên chuyến → Chuyến "Chưa xếp chuyến" (cam). noname = ngày (không giờ) ở tab VN.
+- **Thứ tự dòng:** theo NgayVeKho, "Không scan" cuối. Mỗi file Jen xử lý riêng (V46–V49 nhiều "Không scan" vì hàng scan trước 15/09 nằm ở file tháng trước).
+- **Mẫu chuẩn:** Google Sheet "mẫu" `1hsNMnega2Gn9asg9K1gft4IoqyY2bwfilALGsDjjBWw` (5 dòng lệch đã giải thích là lỗi mẫu).
+- Lần chạy 04/12: 8.304 dòng, chưa xếp 231, không scan 1.386, Hana 124 mã.
