@@ -62,7 +62,7 @@ Bảng chính:
 | Thư mục | `/opt/khomy/prod` | `/opt/khomy/staging` |
 | Nhánh git | `main` | `dev` |
 | Database | `khomy` | `khomy_staging` |
-| Web | `khomy-web@prod`, cổng 8092 | `khomy-web@staging`, cổng 8091 |
+| Web | `khomy-web@prod`, công khai http://103.163.219.238:8092 | `khomy-web@staging`, cổng 8091, chỉ qua tunnel |
 | Đọc 9h/11h | `khomy-ingest@prod.timer` (bật) | **không có timer** |
 
 - Hai bản dùng chung khóa Google ở `/opt/khomy/secrets`. Mỗi bản có `venv` và `.env` riêng, cùng mật khẩu web.
@@ -80,11 +80,11 @@ Quy trình sửa:
 `deploy.sh` làm các việc: pull đúng nhánh → `pip install` → chạy mọi `sql/NNN_*.sql` theo thứ tự → restart web.
 Script dừng ngay nếu `.env` trỏ sai DB (staging phải là `khomy_staging`, prod phải là `khomy`).
 
-Mở cả hai bản từ Windows (để cửa sổ PowerShell mở):
-```
-ssh -N -L 8091:127.0.0.1:8091 -L 8092:127.0.0.1:8092 root@103.163.219.238
-```
-rồi vào **http://localhost:8092** (prod) hoặc **http://localhost:8091** (staging).
+Mở web:
+- **prod**: mở công khai **http://103.163.219.238:8092** (đăng nhập bằng `KHOMY_WEB_USER` / `KHOMY_WEB_PASSWORD`).
+  `.env` của prod đặt `KHOMY_WEB_HOST=0.0.0.0`, `KHOMY_WEB_PORT=8092`; tường lửa phải mở cổng 8092.
+- **staging**: chỉ nghe `127.0.0.1` (`KHOMY_WEB_HOST=127.0.0.1`), mở từ Windows qua tunnel (để cửa sổ PowerShell mở):
+  `ssh -N -L 8091:127.0.0.1:8091 root@103.163.219.238` rồi vào **http://localhost:8091**.
 
 ## Cài đặt trên VPS (lần đầu)
 
@@ -194,8 +194,8 @@ Quy luật (chốt 04/12/2026):
 
 ## Giao diện web
 
-Chạy nền trên VPS, chỉ nghe `127.0.0.1` (không mở cổng ra internet), có mật khẩu (`KHOMY_WEB_USER`,
-`KHOMY_WEB_PASSWORD` trong `.env`).
+Chạy nền trên VPS, có mật khẩu (`KHOMY_WEB_USER`, `KHOMY_WEB_PASSWORD` trong `.env`). Địa chỉ nghe lấy từ
+`KHOMY_WEB_HOST` (mặc định `127.0.0.1` = chỉ qua tunnel; prod đặt `0.0.0.0` để mở công khai).
 
 ```bash
 cp deploy/khomy-web@.service /etc/systemd/system/
@@ -203,7 +203,7 @@ systemctl daemon-reload
 systemctl enable --now khomy-web@prod khomy-web@staging
 ```
 
-Cổng lấy từ `KHOMY_WEB_PORT` trong `.env` (prod 8092, staging 8091). Cách mở từ Windows: xem mục "Hai bản".
+Cổng lấy từ `KHOMY_WEB_PORT` trong `.env` (prod 8092, staging 8091). Cách mở: xem mục "Hai bản".
 
 Các trang:
 - **Xử lý**: bảng theo dõi từng tracking (bước 2), lọc chưa xếp chuyến / không scan…, tải Excel.

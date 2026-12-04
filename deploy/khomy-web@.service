@@ -1,5 +1,5 @@
 # Giao diện web xem dữ liệu khomy.  %i = staging hoặc prod
-# Chỉ nghe 127.0.0.1 — mở từ máy mình qua SSH tunnel, không mở cổng ra internet.
+# Địa chỉ nghe lấy từ KHOMY_WEB_HOST (staging 127.0.0.1 = chỉ qua tunnel, prod 0.0.0.0 = công khai).
 # Cổng lấy từ KHOMY_WEB_PORT trong .env (staging 8091, prod 8092).
 [Unit]
 Description=khomy (%i): giao dien web

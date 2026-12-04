@@ -1,7 +1,7 @@
 """Giao diện web xem dữ liệu và quản lý nguồn.
 
-Chạy:  venv/bin/python -m khomy.web     (cổng lấy từ KHOMY_WEB_PORT, mặc định 8091)
-Mở:    từ máy mình, tạo SSH tunnel rồi vào http://localhost:8091
+Chạy:  venv/bin/python -m khomy.web     (địa chỉ nghe KHOMY_WEB_HOST, mặc định 127.0.0.1; cổng KHOMY_WEB_PORT, mặc định 8091)
+Mở:    prod công khai http://<VPS>:8092 (KHOMY_WEB_HOST=0.0.0.0); staging qua SSH tunnel http://localhost:8091
 """
 import base64
 import datetime as dt
@@ -404,4 +404,4 @@ app = Starlette(routes=routes, middleware=[Middleware(DangNhap)])
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("KHOMY_WEB_PORT", "8091")), log_level="warning")
+    uvicorn.run(app, host=os.environ.get("KHOMY_WEB_HOST", "127.0.0.1"), port=int(os.environ.get("KHOMY_WEB_PORT", "8091")), log_level="warning")

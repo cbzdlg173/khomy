@@ -31,19 +31,19 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
 |---|---|---|
 | Thư mục / nhánh | `/opt/khomy/prod`, `main` | `/opt/khomy/staging`, `dev` |
 | DB | `khomy` | `khomy_staging` |
-| Web | `khomy-web@prod`, 8092 | `khomy-web@staging`, 8091 |
+| Web | `khomy-web@prod`, công khai http://103.163.219.238:8092 (`KHOMY_WEB_HOST=0.0.0.0`) | `khomy-web@staging`, 8091, chỉ qua tunnel (`KHOMY_WEB_HOST=127.0.0.1`) |
 | Timer 9h/11h | `khomy-ingest@prod.timer` | không có (Chạy ngay chỉ ghi vào khomy_staging) |
 
 - Quy trình: sửa trên `dev` → `bash /opt/khomy/staging/deploy/deploy.sh staging` thử → merge vào `main` (`git push origin dev:main`) → `bash /opt/khomy/prod/deploy/deploy.sh prod`.
 - `deploy/deploy.sh <staging|prod>`: pull đúng nhánh, pip install, chạy `sql/NNN_*.sql`, restart web; prod chạy thêm `khomy.xu_ly`. Dừng nếu `.env` trỏ sai DB.
 - `deploy/sao_chep_du_lieu.sh`: chép prod → staging (chỉ xóa/tạo lại đúng `khomy_staging`, pg_dump --no-owner --no-acl, nạp bằng role khomy).
-- Tunnel: `ssh -N -L 8091:127.0.0.1:8091 -L 8092:127.0.0.1:8092 root@103.163.219.238` → http://localhost:8092 (prod), http://localhost:8091 (staging).
+- Mở web: prod http://103.163.219.238:8092 (công khai, Basic auth); staging qua tunnel `ssh -N -L 8091:127.0.0.1:8091 root@103.163.219.238` → http://localhost:8091.
 
 ## Luồng chạy
 
 - `python -m khomy.ingest` (systemd timer `khomy-ingest@prod`, 9:00 và 11:00 giờ VN): đọc mọi tab, tab không đổi (md5) thì bỏ qua; lưu `raw_dong` (+ `lan_dau_thay`), dòng kho xóa vào `dong_da_xoa` (+ `con_o_tab`); cuối cùng gọi `xu_ly.chay()`.
 - `python -m khomy.xu_ly`: bước 2, mọi nguồn JEN đang bật → bảng `ket_qua` (+ `ket_qua_tong`).
-- `python -m khomy.web` (systemd `khomy-web@<ban>`, chỉ nghe 127.0.0.1, cổng `KHOMY_WEB_PORT`, Basic auth từ `.env`).
+- `python -m khomy.web` (systemd `khomy-web@<ban>`, địa chỉ `KHOMY_WEB_HOST` (mặc định 127.0.0.1), cổng `KHOMY_WEB_PORT`, Basic auth từ `.env`).
 - SQL migration chạy theo thứ tự `sql/001…004` (chạy lại không sao). Trên VPS lấy chuỗi kết nối:
   ```sh
   U=$(grep '^KHOMY_DATABASE_URL' .env | cut -d= -f2- | tr -d '"'); psql "$U" -f sql/00x_….sql
