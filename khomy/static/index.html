@@ -277,83 +277,79 @@ async function daXoa() {
 }
 
 /* ---------- Nguồn ---------- */
-function formLink(idTien, coTen) {
-  return `
-    <label>Link file</label><input type="text" id="${idTien}link" placeholder="https://docs.google.com/spreadsheets/d/…">
-    <label>Tài khoản đọc</label><select id="${idTien}tk"><option value="user">fastmuaho</option><option value="bot">bot (service account)</option></select>
-    ${coTen ? `<label>Tên nguồn</label><input type="text" id="${idTien}ten" placeholder="vd. Kho Jen 2027">` : ''}`;
-}
-async function kiemTraLink(idTien, out) {
-  out.innerHTML = '<span class="mu">Đang mở file…</span>';
-  try {
-    const d = await api('/api/kiem-tra-link', {link: $('#' + idTien + 'link').value, tai_khoan: $('#' + idTien + 'tk').value});
-    out.innerHTML = `<div class="msg ok">Đọc được: <b>${esc(d.tieu_de)}</b> · ${d.tabs.length} tab<br><span class="mu">${d.tabs.map(esc).join(' · ')}</span>
-      ${d.da_co ? `<br><span class="warn">File này đã có trong nguồn “${esc(d.da_co)}”.</span>` : ''}</div>`;
-    return d;
-  } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return null; }
+// Ô link: dán/gõ xong tự kiểm tra, hiện tên file. Trả hàm lấy kết quả kiểm tra gần nhất (null nếu chưa đọc được).
+function oLink(input, out, khiDoi) {
+  let kq = null, lan = 0, hen;
+  const kiem = async () => {
+    const link = input.value.trim(), so_lan = ++lan;
+    kq = null; khiDoi(null);
+    if (!link) { out.innerHTML = ''; return; }
+    out.innerHTML = '<span class="mu">Đang mở file…</span>';
+    try {
+      const d = await api('/api/kiem-tra-link', {link});
+      if (so_lan !== lan) return;
+      kq = d;
+      out.innerHTML = `<span class="ok">✓ Đọc được: <b>${esc(d.tieu_de)}</b></span> <span class="mu">· ${d.so_tab} tab · đọc bằng ${d.tai_khoan === 'user' ? 'fastmuaho' : 'bot'}</span>`
+        + (d.dang_doc ? `<div class="err">File này đang được đọc ở nguồn “${esc(d.dang_doc)}”.</div>` : '');
+      khiDoi(d.dang_doc ? null : d);
+    } catch (e) { if (so_lan === lan) out.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  };
+  input.oninput = () => { clearTimeout(hen); hen = setTimeout(kiem, 400); };
+  return () => kq;
 }
 async function nguon() {
   await taiNguon();
-  const ten = id => (NGUON.find(n => n.id === id) || {}).ten || id;
+  const dang = NGUON.filter(n => n.bat), cu = NGUON.filter(n => !n.bat);
   main.innerHTML = `
-  <div class="card"><h2>Các nguồn đang đọc</h2><div class="wrap"><table>
-    <tr><th>Tên</th><th>Kiểu</th><th>Tài khoản đọc</th><th>File</th><th>Đọc từ ngày</th><th>Trạng thái</th><th></th></tr>
-    ${NGUON.map(n => `<tr>
-      <td><b>${esc(n.ten)}</b>${n.ghi_chu ? `<div class="mu">${esc(n.ghi_chu)}</div>` : ''}</td>
-      <td>${esc(n.kieu)}</td>
-      <td>${n.bat ? `<select data-tk="${n.id}">${Object.entries(TK).map(([k, v]) => `<option value="${k}" ${k === n.tai_khoan ? 'selected' : ''}>${v}</option>`).join('')}</select>` : esc(TK[n.tai_khoan])}</td>
-      <td><a href="${esc(n.link)}" target="_blank" rel="noopener">mở file ↗</a></td>
-      <td>${esc(n.tu_ngay || '')}</td>
-      <td>${n.bat ? '<span class="tag ok">đang đọc</span>' : n.thay_bang ? `<span class="tag off">đã thay bằng ${esc(ten(n.thay_bang))}</span>` : '<span class="tag off">tắt</span>'}</td>
-      <td style="white-space:nowrap">${n.bat ? `<button data-thay="${n.id}">Thay file mới</button> <button data-tat="${n.id}">Tắt</button>` : n.thay_bang ? '' : `<button data-bat="${n.id}">Bật lại</button>`}</td>
-    </tr>`).join('')}</table></div>
-    <div class="mu" style="margin-top:8px">Khi kho đổi sang file mới: bấm <b>Thay file mới</b>, dán link. File cũ ngừng đọc nhưng dữ liệu cũ vẫn giữ và vẫn tìm được.</div>
-  </div>
-  <div class="card"><h2>Thêm nguồn mới</h2>
-    <div class="form">${formLink('m', true)}
-      <label>Kiểu</label><select id="mkieu">${KIEU.map(k => `<option>${k}</option>`).join('')}</select>
-      <label></label><div class="bar" style="margin:0"><button id="mkt">Kiểm tra link</button><button class="pri" id="mthem" disabled>Thêm nguồn</button></div>
-    </div><div id="mout"></div></div>`;
+  <div class="card"><h2>Nguồn đang đọc</h2><table>
+    <tr><th style="width:22%">Tên</th><th style="width:90px">Kiểu</th><th>Link Google Sheet đang dùng</th><th style="width:110px"></th></tr>
+    ${dang.map(n => `<tr>
+      <td><b>${esc(n.ten)}</b></td><td>${esc(n.kieu)}</td>
+      <td><a href="${esc(n.link)}" target="_blank" rel="noopener" style="word-break:break-all">${esc(n.link)}</a>
+        <div data-form="${n.id}" hidden style="margin-top:8px">
+          <div class="bar" style="margin:0"><input type="text" style="flex:1" placeholder="Dán link file mới…">
+          <button class="pri" disabled>Lưu</button><button>Hủy</button></div><div></div></div></td>
+      <td><button data-doi="${n.id}">Đổi link</button></td></tr>`).join('')}
+  </table>
+  <div class="mu" style="margin-top:8px">Đổi link: file cũ ngừng đọc nhưng dữ liệu vẫn giữ (đổi tên thành “… (lưu trữ ngày)”), file mới giữ tên nguồn.</div>
+  <div style="margin-top:12px"><button id="mo-them">+ Thêm nguồn</button></div>
+  <div id="them" hidden style="margin-top:10px"><div class="form">
+    <label>Link file</label><input type="text" id="mlink" placeholder="https://docs.google.com/spreadsheets/d/…">
+    <label></label><div id="mout"></div>
+    <label>Tên nguồn</label><input type="text" id="mten">
+    <label>Kiểu</label><select id="mkieu">${KIEU.map(k => `<option>${k}</option>`).join('')}</select>
+    <label></label><div class="bar" style="margin:0"><button class="pri" id="mthem" disabled>Lưu</button></div>
+  </div></div></div>
+  ${cu.length ? `<details class="card"><summary class="mu" style="cursor:pointer">Đã lưu trữ (${cu.length})</summary><table style="margin-top:8px">
+    ${cu.map(n => `<tr><td>${esc(n.ten)}</td><td>${esc(n.kieu)}</td><td>${tg(n.luu_tru_luc)}</td>
+      <td><a href="${esc(n.link)}" target="_blank" rel="noopener">mở file ↗</a></td></tr>`).join('')}</table></details>` : ''}`;
 
-  main.querySelectorAll('[data-tk]').forEach(s => s.onchange = async () => {
-    try { await api(`/api/nguon/${s.dataset.tk}/sua`, {tai_khoan: s.value}); } catch (e) { loi(e); }
+  main.querySelectorAll('[data-doi]').forEach(b => b.onclick = () => {
+    const f = main.querySelector(`[data-form="${b.dataset.doi}"]`);
+    const [inp, luu, huy] = f.querySelectorAll('input, button'), out = f.lastElementChild;
+    f.hidden = false; b.hidden = true; inp.focus();
+    const lay = oLink(inp, out, d => luu.disabled = !d);
+    huy.onclick = () => { f.hidden = true; b.hidden = false; inp.value = ''; out.innerHTML = ''; };
+    luu.onclick = async () => {
+      if (!lay()) return;
+      luu.disabled = true;
+      try {
+        const r = await api(`/api/nguon/${b.dataset.doi}/doi-link`, {link: inp.value});
+        await nguon();
+        main.insertAdjacentHTML('afterbegin', `<div class="msg ok">Đã đổi “${esc(r.ten)}” sang file <b>${esc(r.tieu_de)}</b>. File cũ lưu là “${esc(r.ten_cu)}”. Dữ liệu file mới có sau lần đọc tới (hoặc bấm Chạy ngay ở Tổng quan).</div>`);
+      } catch (e) { out.innerHTML = `<span class="err">${esc(e.message)}</span>`; luu.disabled = false; }
+    };
   });
-  main.querySelectorAll('[data-tat]').forEach(b => b.onclick = async () => {
-    if (!confirm('Tắt nguồn này? Dữ liệu đã đọc vẫn giữ.')) return;
-    await api(`/api/nguon/${b.dataset.tat}/sua`, {bat: false}); nguon();
-  });
-  main.querySelectorAll('[data-bat]').forEach(b => b.onclick = async () => { await api(`/api/nguon/${b.dataset.bat}/sua`, {bat: true}); nguon(); });
-  main.querySelectorAll('[data-thay]').forEach(b => b.onclick = () => thayFile(+b.dataset.thay));
 
-  const out = $('#mout');
-  $('#mlink').oninput = () => $('#mthem').disabled = true;
-  $('#mkt').onclick = async () => { const d = await kiemTraLink('m', out); $('#mthem').disabled = !d; if (d && !$('#mten').value) $('#mten').value = d.tieu_de; };
+  $('#mo-them').onclick = () => { $('#them').hidden = false; $('#mo-them').hidden = true; $('#mlink').focus(); };
+  oLink($('#mlink'), $('#mout'), d => { $('#mthem').disabled = !d; if (d && !$('#mten').value) $('#mten').value = d.tieu_de; });
   $('#mthem').onclick = async () => {
     try {
-      await api('/api/nguon/them', {link: $('#mlink').value, tai_khoan: $('#mtk').value, ten: $('#mten').value, kieu: $('#mkieu').value});
-      nguon(); alert('Đã thêm. Dữ liệu sẽ có sau lần đọc tới, hoặc bấm “Chạy ngay” ở Tổng quan.');
-    } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+      await api('/api/nguon/them', {link: $('#mlink').value, ten: $('#mten').value, kieu: $('#mkieu').value});
+      await nguon();
+      main.insertAdjacentHTML('afterbegin', '<div class="msg ok">Đã thêm nguồn. Dữ liệu có sau lần đọc tới (hoặc bấm Chạy ngay ở Tổng quan).</div>');
+    } catch (e) { $('#mout').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   };
-}
-function thayFile(id) {
-  const n = NGUON.find(x => x.id === id);
-  $('#dlgBody').innerHTML = `<h2>Thay file cho “${esc(n.ten)}”</h2>
-    <div class="mu" style="margin-bottom:10px">Kiểu ${esc(n.kieu)} giữ nguyên. File cũ ngừng đọc, dữ liệu cũ vẫn giữ.</div>
-    <div class="form">${formLink('t', true)}
-      <label></label><div class="bar" style="margin:0"><button id="tkt">Kiểm tra link</button><button class="pri" id="tok" disabled>Thay file</button></div></div>
-    <div id="tout"></div>`;
-  $('#ttk').value = n.tai_khoan;
-  const d0 = new Date(); $('#tten').placeholder = `${n.ten} (${String(d0.getMonth() + 1).padStart(2, '0')}/${d0.getFullYear()})`;
-  $('#tlink').oninput = () => $('#tok').disabled = true;
-  $('#tkt').onclick = async () => { const d = await kiemTraLink('t', $('#tout')); $('#tok').disabled = !d; };
-  $('#tok').onclick = async () => {
-    try {
-      if ($('#ttk').value !== n.tai_khoan) await api(`/api/nguon/${id}/sua`, {tai_khoan: $('#ttk').value});
-      const r = await api(`/api/nguon/${id}/thay-file`, {link: $('#tlink').value, ten: $('#tten').value});
-      dlg.close(); nguon(); alert(`Đã chuyển sang “${r.ten}”. Dữ liệu file mới có sau lần đọc tới, hoặc bấm “Chạy ngay”.`);
-    } catch (e) { $('#tout').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
-  };
-  dlg.showModal();
 }
 
 /* ---------- Nhật ký ---------- */

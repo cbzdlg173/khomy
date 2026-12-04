@@ -24,6 +24,7 @@ STATIC = Path(__file__).parent / "static"
 GOC = Path(__file__).resolve().parent.parent
 WEB_USER = os.environ.get("KHOMY_WEB_USER", "admin")
 WEB_PASSWORD = os.environ.get("KHOMY_WEB_PASSWORD", "")
+VN = dt.timezone(dt.timedelta(hours=7))
 
 
 # ---------- truy vấn ----------
@@ -111,38 +112,37 @@ async def ds_nguon(req):
                              them_luc, luu_tru_luc, thay_bang FROM nguon ORDER BY bat DESC, id"""))
 
 
+def _mo_file(sid):
+    """Mở file bằng bot trước, không có quyền thì thử fastmuaho. Trả (tài khoản, tiêu đề, tabs) hoặc ném ValueError."""
+    from .sheets import Sheets
+    loi_cuoi = ""
+    for tk in ("bot", "user"):
+        try:
+            tieu_de, tabs = Sheets(tk).danh_sach_tab(sid)
+            return tk, tieu_de, tabs
+        except Exception as e:
+            s = str(e)
+            if "404" in s:
+                raise ValueError("Không tìm thấy file (link sai hoặc file đã bị xóa).")
+            if not ("403" in s or "permission" in s.lower()):
+                loi_cuoi = s
+    if loi_cuoi:
+        raise ValueError("Lỗi khi đọc file: " + loi_cuoi[:300])
+    raise ValueError("Cả bot và fastmuaho đều chưa xem được file này. Chia sẻ file (quyền xem) cho "
+                     "crawler-bot@crawl-real-estate.iam.gserviceaccount.com hoặc fastmuaho@gmail.com.")
+
+
 async def kiem_tra_link(req):
     d = await req.json()
     sid = ng.id_tu_link(d.get("link"))
     if not sid:
         return _loi("Link không đúng dạng Google Sheet")
-    tk = d.get("tai_khoan") or "bot"
     try:
-        from .sheets import Sheets
-        tieu_de, tabs = Sheets(tk).danh_sach_tab(sid)
-    except Exception as e:
-        s = str(e)
-        if "403" in s or "permission" in s.lower():
-            return _loi("Tài khoản đang chọn chưa có quyền xem file này. Chia sẻ file cho tài khoản đó, "
-                        "hoặc đổi sang tài khoản fastmuaho nếu fastmuaho xem được.")
-        if "404" in s:
-            return _loi("Không tìm thấy file (link sai hoặc file đã bị xóa).")
-        return _loi("Lỗi khi đọc file: " + s[:300])
-    da_co = q("SELECT ten FROM nguon WHERE spreadsheet_id = %s", (sid,), mot=True)
-    return _json({"spreadsheet_id": sid, "tieu_de": tieu_de, "tabs": tabs, "da_co": da_co and da_co["ten"]})
-
-
-def _kiem_tra_du_lieu_nguon(d):
-    sid = ng.id_tu_link(d.get("link"))
-    if not sid:
-        return None, "Link không đúng dạng Google Sheet"
-    if (d.get("kieu") or "").upper() not in ng.KIEU_HOP_LE:
-        return None, "Kiểu nguồn phải là một trong: " + ", ".join(ng.KIEU_HOP_LE)
-    if (d.get("tai_khoan") or "bot") not in ng.TAI_KHOAN_HOP_LE:
-        return None, "Tài khoản đọc không hợp lệ"
-    if not (d.get("ten") or "").strip():
-        return None, "Chưa đặt tên nguồn"
-    return sid, None
+        tk, tieu_de, tabs = _mo_file(sid)
+    except ValueError as e:
+        return _loi(str(e))
+    return _json({"spreadsheet_id": sid, "tieu_de": tieu_de, "so_tab": len(tabs), "tai_khoan": tk,
+                  "dang_doc": _dang_doc(sid)})
 
 
 def _dang_doc(sid):
@@ -152,17 +152,25 @@ def _dang_doc(sid):
 
 async def them_nguon(req):
     d = await req.json()
-    sid, loi = _kiem_tra_du_lieu_nguon(d)
-    if loi:
-        return _loi(loi)
-    if q("SELECT 1 AS x FROM nguon WHERE ten = %s", (d["ten"].strip(),), mot=True):
+    sid = ng.id_tu_link(d.get("link"))
+    ten = (d.get("ten") or "").strip()
+    kieu = (d.get("kieu") or "").upper()
+    if not sid:
+        return _loi("Link không đúng dạng Google Sheet")
+    if kieu not in ng.KIEU_HOP_LE:
+        return _loi("Kiểu nguồn phải là một trong: " + ", ".join(ng.KIEU_HOP_LE))
+    if not ten:
+        return _loi("Chưa đặt tên nguồn")
+    if q("SELECT 1 AS x FROM nguon WHERE ten = %s", (ten,), mot=True):
         return _loi("Tên nguồn đã có, đặt tên khác")
     if _dang_doc(sid):
         return _loi(f"File này đang được đọc ở nguồn “{_dang_doc(sid)}”")
-    r = q("""INSERT INTO nguon (ten, kieu, spreadsheet_id, link, tai_khoan, tu_ngay, ghi_chu)
-             VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-          (d["ten"].strip(), d["kieu"].upper(), sid, ng.link_chuan(sid), d.get("tai_khoan") or "bot",
-           d.get("tu_ngay") or None, d.get("ghi_chu") or None), mot=True)
+    try:
+        tk, _, _ = _mo_file(sid)
+    except ValueError as e:
+        return _loi(str(e))
+    r = q("""INSERT INTO nguon (ten, kieu, spreadsheet_id, link, tai_khoan)
+             VALUES (%s, %s, %s, %s, %s) RETURNING id""", (ten, kieu, sid, ng.link_chuan(sid), tk), mot=True)
     return _json(r)
 
 
@@ -172,47 +180,49 @@ async def sua_nguon(req):
     cot, val = [], []
     if "bat" in d:
         cot.append("bat = %s"); val.append(bool(d["bat"]))
-    if "tai_khoan" in d:
-        if d["tai_khoan"] not in ng.TAI_KHOAN_HOP_LE:
-            return _loi("Tài khoản đọc không hợp lệ")
-        cot.append("tai_khoan = %s"); val.append(d["tai_khoan"])
-    if "tu_ngay" in d:
-        cot.append("tu_ngay = %s"); val.append(d["tu_ngay"] or None)
     if "ten" in d and d["ten"].strip():
         cot.append("ten = %s"); val.append(d["ten"].strip())
-    if "ghi_chu" in d:
-        cot.append("ghi_chu = %s"); val.append(d["ghi_chu"] or None)
     if not cot:
         return _loi("Không có gì để sửa")
     q("UPDATE nguon SET " + ", ".join(cot) + " WHERE id = %s", (*val, nid))
     return _json({"ok": True})
 
 
-async def thay_file(req):
-    """Kho đổi sang file mới: tạo nguồn mới (cùng kiểu, cùng tài khoản), nguồn cũ ngừng đọc nhưng GIỮ dữ liệu."""
+async def doi_link(req):
+    """Kho đổi sang file mới. Nguồn mới GIỮ TÊN CŨ (cùng kiểu, tài khoản tự dò);
+    nguồn cũ đổi tên "<tên> (lưu trữ dd/mm/yyyy)", ngừng đọc nhưng giữ dữ liệu."""
     nid = int(req.path_params["id"])
     d = await req.json()
     cu = q("SELECT * FROM nguon WHERE id = %s", (nid,), mot=True)
     if not cu:
         return _loi("Không có nguồn này", 404)
+    if not cu["bat"]:
+        return _loi("Nguồn này đã lưu trữ, không đổi link được")
     sid = ng.id_tu_link(d.get("link"))
     if not sid:
         return _loi("Link không đúng dạng Google Sheet")
-    if not cu["bat"] and cu["thay_bang"]:
-        return _loi("Nguồn này đã được thay bằng file khác rồi")
     if sid == cu["spreadsheet_id"]:
         return _loi("Link mới trùng với file đang dùng")
     if _dang_doc(sid):
         return _loi(f"File này đang được đọc ở nguồn “{_dang_doc(sid)}”")
-    ten_moi = (d.get("ten") or "").strip() or f"{cu['ten']} ({dt.date.today():%m/%Y})"
-    if q("SELECT 1 AS x FROM nguon WHERE ten = %s", (ten_moi,), mot=True):
-        return _loi("Tên nguồn mới đã có, đặt tên khác")
-    moi = q("""INSERT INTO nguon (ten, kieu, spreadsheet_id, link, tai_khoan, tu_ngay, ghi_chu)
-               VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-            (ten_moi, cu["kieu"], sid, ng.link_chuan(sid), cu["tai_khoan"], cu["tu_ngay"],
-             f"Thay cho: {cu['ten']}"), mot=True)
-    q("UPDATE nguon SET bat = false, luu_tru_luc = now(), thay_bang = %s WHERE id = %s", (moi["id"], nid))
-    return _json({"id": moi["id"], "ten": ten_moi})
+    try:
+        tk, tieu_de, _ = _mo_file(sid)
+    except ValueError as e:
+        return _loi(str(e))
+    hom_nay = dt.datetime.now(VN).date()
+    ten_cu = f"{cu['ten']} (lưu trữ {hom_nay:%d/%m/%Y})"
+    i = 2
+    while q("SELECT 1 AS x FROM nguon WHERE ten = %s", (ten_cu,), mot=True):
+        ten_cu = f"{cu['ten']} (lưu trữ {hom_nay:%d/%m/%Y} #{i})"; i += 1
+    with _ket_noi() as conn:
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute("UPDATE nguon SET ten = %s, bat = false, luu_tru_luc = now() WHERE id = %s", (ten_cu, nid))
+            cur.execute("""INSERT INTO nguon (ten, kieu, spreadsheet_id, link, tai_khoan, tu_ngay, ghi_chu)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                        (cu["ten"], cu["kieu"], sid, ng.link_chuan(sid), tk, cu["tu_ngay"], cu["ghi_chu"]))
+            moi = cur.fetchone()[0]
+            cur.execute("UPDATE nguon SET thay_bang = %s WHERE id = %s", (moi, nid))
+    return _json({"id": moi, "ten": cu["ten"], "tieu_de": tieu_de, "ten_cu": ten_cu})
 
 
 async def ds_tab(req):
@@ -385,7 +395,7 @@ routes = [
     Route("/api/nguon", ds_nguon),
     Route("/api/nguon/them", them_nguon, methods=["POST"]),
     Route("/api/nguon/{id:int}/sua", sua_nguon, methods=["POST"]),
-    Route("/api/nguon/{id:int}/thay-file", thay_file, methods=["POST"]),
+    Route("/api/nguon/{id:int}/doi-link", doi_link, methods=["POST"]),
     Route("/api/kiem-tra-link", kiem_tra_link, methods=["POST"]),
     Route("/api/tab", ds_tab),
     Route("/api/dong", ds_dong),
