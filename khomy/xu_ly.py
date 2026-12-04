@@ -43,6 +43,11 @@ def _hana(conn):
     return tabs
 
 
+def _ngay(s):
+    d = xu_ly_jen.doc_ngay(s)
+    return d.date() if d else None
+
+
 def chay(conn):
     with conn.cursor() as cur:
         cur.execute("SELECT id, ten FROM nguon WHERE bat AND kieu = 'JEN' ORDER BY id")
@@ -55,9 +60,11 @@ def chay(conn):
             ra, tk = xu_ly_jen.xu_ly(_tabs(conn, nid), nn, hana)
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM ket_qua WHERE nguon_id = %s", (nid,))
-                with cur.copy("COPY ket_qua (nguon_id, stt, " + ", ".join(COT_DB) + ") FROM STDIN") as cp:
+                with cur.copy("COPY ket_qua (nguon_id, stt, " + ", ".join(COT_DB) +
+                              ", ve_kho_ngay, dong_ngay) FROM STDIN") as cp:
                     for i, r in enumerate(ra, 1):
-                        cp.write_row((nid, i, *[r[c] for c in COT_DB]))
+                        cp.write_row((nid, i, *[r[c] for c in COT_DB],
+                                      _ngay(r["ngay_ve_kho"]), _ngay(r["ngay_dong"])))
                 cur.execute("""INSERT INTO ket_qua_tong (nguon_id, luc, thong_ke) VALUES (%s, now(), %s)
                                ON CONFLICT (nguon_id) DO UPDATE SET luc = now(), thong_ke = EXCLUDED.thong_ke""",
                             (nid, json.dumps(tk, ensure_ascii=False)))
