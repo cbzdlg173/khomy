@@ -55,7 +55,38 @@ Bảng chính:
 | `dong_da_xoa` | dòng kho đã xóa (giữ mãi) |
 | `lan_chay`, `lan_chay_tab` | nhật ký |
 
-## Cài đặt trên VPS (bản staging)
+## Hai bản: prod (thật) và staging (thử)
+
+| | prod | staging |
+|---|---|---|
+| Thư mục | `/opt/khomy/prod` | `/opt/khomy/staging` |
+| Nhánh git | `main` | `dev` |
+| Database | `khomy` | `khomy_staging` |
+| Web | `khomy-web@prod`, cổng 8092 | `khomy-web@staging`, cổng 8091 |
+| Đọc 9h/11h | `khomy-ingest@prod.timer` (bật) | **không có timer** |
+
+- Hai bản dùng chung khóa Google ở `/opt/khomy/secrets`. Mỗi bản có `venv` và `.env` riêng, cùng mật khẩu web.
+- Staging không tự đọc dữ liệu. Nút **Chạy ngay** ở staging vẫn đọc Google Sheet nhưng chỉ ghi vào
+  `khomy_staging`, không đụng tới prod.
+- Muốn thử với dữ liệu mới nhất của prod: `bash /opt/khomy/staging/deploy/sao_chep_du_lieu.sh`
+  (xóa và tạo lại `khomy_staging`, chép nguyên dữ liệu từ `khomy`, rồi chạy migration của dev).
+
+Quy trình sửa:
+1. Sửa code trên nhánh `dev` (máy Windows), push.
+2. Trên VPS: `bash /opt/khomy/staging/deploy/deploy.sh staging` → mở cổng 8091 để thử.
+3. Thử ổn thì merge `dev` vào `main` (`git push origin dev:main`), rồi push.
+4. Trên VPS: `bash /opt/khomy/prod/deploy/deploy.sh prod` (chạy thêm `khomy.xu_ly`).
+
+`deploy.sh` làm các việc: pull đúng nhánh → `pip install` → chạy mọi `sql/NNN_*.sql` theo thứ tự → restart web.
+Script dừng ngay nếu `.env` trỏ sai DB (staging phải là `khomy_staging`, prod phải là `khomy`).
+
+Mở cả hai bản từ Windows (để cửa sổ PowerShell mở):
+```
+ssh -N -L 8091:127.0.0.1:8091 -L 8092:127.0.0.1:8092 root@103.163.219.238
+```
+rồi vào **http://localhost:8092** (prod) hoặc **http://localhost:8091** (staging).
+
+## Cài đặt trên VPS (lần đầu)
 
 Yêu cầu trước:
 - Database `khomy` và role `khomy` đã tạo.
@@ -101,17 +132,14 @@ Hàng về VN (...): 2 tab, ~56300 dòng | ...
 ```bash
 cp deploy/khomy-ingest@.service deploy/khomy-ingest@.timer /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now khomy-ingest@staging.timer
+systemctl enable --now khomy-ingest@prod.timer
 
 # xem lịch và nhật ký
 systemctl list-timers | grep khomy
-journalctl -u khomy-ingest@staging -n 50 --no-pager
+journalctl -u khomy-ingest@prod -n 50 --no-pager
 ```
 
-Tắt: `systemctl disable --now khomy-ingest@staging.timer`
-
-Bản prod sau này làm y hệt với thư mục `/opt/khomy/prod` và `khomy-ingest@prod.timer`
-(chỉ bật **một** trong hai bản kéo dữ liệu vào cùng một database).
+Tắt: `systemctl disable --now khomy-ingest@prod.timer`. Chỉ bật timer cho **prod**, staging không có timer.
 
 ## Lỗi thường gặp
 
@@ -172,11 +200,10 @@ Chạy nền trên VPS, chỉ nghe `127.0.0.1` (không mở cổng ra internet),
 ```bash
 cp deploy/khomy-web@.service /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now khomy-web@staging
+systemctl enable --now khomy-web@prod khomy-web@staging
 ```
 
-Mở từ máy Windows: chạy trong PowerShell (để cửa sổ mở)
-`ssh -N -L 8091:127.0.0.1:8091 root@103.163.219.238` rồi vào trình duyệt **http://localhost:8091**.
+Cổng lấy từ `KHOMY_WEB_PORT` trong `.env` (prod 8092, staging 8091). Cách mở từ Windows: xem mục "Hai bản".
 
 Các trang:
 - **Xử lý**: bảng theo dõi từng tracking (bước 2), lọc chưa xếp chuyến / không scan…, tải Excel.

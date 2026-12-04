@@ -8,7 +8,7 @@ Người dùng: Tran Dat (vận chuyển hàng Mỹ → VN). Trả lời tiếng
 
 Đọc các Google Sheet kho Mỹ → Postgres trên VPS → xử lý đối chiếu → web xem kết quả.
 
-- VPS: `root@103.163.219.238` (dùng chung với soibds nhưng tách riêng: DB `khomy`, role `khomy`, thư mục `/opt/khomy/{staging,prod}`, secrets `/opt/khomy/secrets` chmod 600). Đang chạy bản **staging**, nhánh `dev`.
+- VPS: `root@103.163.219.238` (dùng chung với soibds nhưng tách riêng: role `khomy`, DB `khomy` + `khomy_staging`, thư mục `/opt/khomy/{staging,prod}`, secrets `/opt/khomy/secrets` chmod 600). Không đụng gì của soibds.
 - Repo private GitHub `cbzdlg173/khomy`; bản trên Windows `C:\Users\ADMIN\khomy`.
 - **Không đẩy** `.env`, file `.json` (khóa bot, `client_secret.json`, `fastmuaho_token.json`) hay dữ liệu khách lên GitHub. Dữ liệu xuất để thử đặt ở `C:\Users\ADMIN\khomy_data` (ngoài repo).
 
@@ -25,11 +25,25 @@ Bảng `nguon`, quản lý ở trang web **Nguồn** (không sửa code).
 
 Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu trữ, giữ dữ liệu).
 
+## Hai bản
+
+| | prod | staging |
+|---|---|---|
+| Thư mục / nhánh | `/opt/khomy/prod`, `main` | `/opt/khomy/staging`, `dev` |
+| DB | `khomy` | `khomy_staging` |
+| Web | `khomy-web@prod`, 8092 | `khomy-web@staging`, 8091 |
+| Timer 9h/11h | `khomy-ingest@prod.timer` | không có (Chạy ngay chỉ ghi vào khomy_staging) |
+
+- Quy trình: sửa trên `dev` → `bash /opt/khomy/staging/deploy/deploy.sh staging` thử → merge vào `main` (`git push origin dev:main`) → `bash /opt/khomy/prod/deploy/deploy.sh prod`.
+- `deploy/deploy.sh <staging|prod>`: pull đúng nhánh, pip install, chạy `sql/NNN_*.sql`, restart web; prod chạy thêm `khomy.xu_ly`. Dừng nếu `.env` trỏ sai DB.
+- `deploy/sao_chep_du_lieu.sh`: chép prod → staging (chỉ xóa/tạo lại đúng `khomy_staging`, pg_dump --no-owner --no-acl, nạp bằng role khomy).
+- Tunnel: `ssh -N -L 8091:127.0.0.1:8091 -L 8092:127.0.0.1:8092 root@103.163.219.238` → http://localhost:8092 (prod), http://localhost:8091 (staging).
+
 ## Luồng chạy
 
-- `python -m khomy.ingest` (systemd timer `khomy-ingest@staging`, 9:00 và 11:00 giờ VN): đọc mọi tab, tab không đổi (md5) thì bỏ qua; lưu `raw_dong` (+ `lan_dau_thay`), dòng kho xóa vào `dong_da_xoa` (+ `con_o_tab`); cuối cùng gọi `xu_ly.chay()`.
+- `python -m khomy.ingest` (systemd timer `khomy-ingest@prod`, 9:00 và 11:00 giờ VN): đọc mọi tab, tab không đổi (md5) thì bỏ qua; lưu `raw_dong` (+ `lan_dau_thay`), dòng kho xóa vào `dong_da_xoa` (+ `con_o_tab`); cuối cùng gọi `xu_ly.chay()`.
 - `python -m khomy.xu_ly`: bước 2, mọi nguồn JEN đang bật → bảng `ket_qua` (+ `ket_qua_tong`).
-- `python -m khomy.web` (systemd `khomy-web@staging`, `127.0.0.1:8091`, Basic auth từ `.env`). Mở từ Windows: `ssh -N -L 8091:127.0.0.1:8091 root@103.163.219.238` → http://localhost:8091
+- `python -m khomy.web` (systemd `khomy-web@<ban>`, chỉ nghe 127.0.0.1, cổng `KHOMY_WEB_PORT`, Basic auth từ `.env`).
 - SQL migration chạy theo thứ tự `sql/001…004` (chạy lại không sao). Trên VPS lấy chuỗi kết nối:
   ```sh
   U=$(grep '^KHOMY_DATABASE_URL' .env | cut -d= -f2- | tr -d '"'); psql "$U" -f sql/00x_….sql
