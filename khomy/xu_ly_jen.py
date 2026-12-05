@@ -80,11 +80,14 @@ def chuan(s):
 
 
 def cac_khoa(raw):
-    """Các khóa của một mã: dạng chuẩn + phần tracking USPS nếu có tiền tố 420+ZIP."""
+    """Các khóa của một mã: dạng chuẩn + phần tracking USPS nếu có tiền tố 420+ZIP
+    + tracking FedEx 12 số cuối nếu là mã vạch FedEx 34 số bắt đầu "96" (chốt 05/12/2026)."""
     k = chuan(raw)
     if not k:
         return set()
     ks = {k}
+    if len(k) == 34 and k.startswith("96") and k.isdigit():
+        ks.add(k[-12:])
     if k.startswith("420") and k.isdigit():
         if "\x1d" in (raw or ""):
             loi = chuan(raw.split("\x1d", 1)[1])
