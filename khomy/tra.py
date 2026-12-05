@@ -82,7 +82,12 @@ def _dung(conn):
     dong_h = [r for r in tat_ca if r["kieu"] == "HANA"]
     tabs_hana = xu_ly._hana(conn)
     tab_ch = {t.split(" | ", 1)[1].strip() for t, rows in tabs_hana.items() if x7.la_tab_chuyen(rows)}
-    _bo.update(phien_ban=pb, dong=dong, khop=xj._tao_bo_khop([_H(i, r) for i, r in enumerate(dong)]),
+    so_kien = {}                                   # (file, tracking gốc) -> số kiện tách (= số dòng "-n" trong REPACK)
+    for r in dong:
+        if r["cach_khop"] == "tach" and not r["note"].startswith(DOI):
+            k = (r["nguon_id"], r["tracking"].upper())
+            so_kien[k] = so_kien.get(k, 0) + 1
+    _bo.update(phien_ban=pb, dong=dong, so_kien=so_kien, khop=xj._tao_bo_khop([_H(i, r) for i, r in enumerate(dong)]),
                dong_h=dong_h, khop_h=xj._tao_bo_khop([_H(i, r, True) for i, r in enumerate(dong_h)]),
                tab_ch=tab_ch, noname=noname, tab_hana={t.split(" | ", 1)[1].strip() for t in tabs_hana},
                cap_nhat_luc=pb[0])
@@ -175,6 +180,24 @@ def trang_thai(rows, hom_nay):
     return "; ".join(phan), ("da_dong" if dong else "chua_xep")
 
 
+DOI = "Tracking đổi của "
+
+
+def _kien(rows, ma, bo):
+    """Tra đúng mã kiện tách (vd 662209-3): [(số kiện, tổng kiện, tracking gốc)]; tra mã khác -> []."""
+    chinh = [r for r in rows if not r["note"].startswith(DOI)]
+    k_ma = xj.cac_khoa(ma)
+    kien = [r for r in chinh if r["cach_khop"] == "tach" and xj.cac_khoa(r["track_dong"]) & k_ma]
+    if not kien or len(kien) != len(chinh):
+        return []
+    ra = []
+    for r in kien:
+        m = xj._re_manh.fullmatch(xj.chuan(r["track_dong"]))
+        ra.append((m.group(2) if m else "?", bo["so_kien"].get((r["nguon_id"], r["tracking"].upper()), "?"),
+                   r["tracking"]))
+    return ra
+
+
 def _dong_ra(r):
     return {c: r[c] for c in COT} | {"nguon": r["nguon"], "ve_kho_ngay": r["ve_kho_ngay"]}
 
@@ -209,6 +232,7 @@ def tra(conn, ds_ma, hom_nay=None):
             x["trang_thai"], x["loai"] = trang_thai(rows, hom_nay)
             x["nguon"] = rows[0]["nguon"]
             x["cung_co_o"] = [rs[0]["nguon"] for rs in files[1:]]
+            x["_kien"] = _kien(rows, ma, bo)
             x["dong"] = [_dong_ra(r) for r in rows]
         else:
             da_jen = [r for r in kh if r["chuyen"] != xj.CHUA_XEP and not r["chuyen"].startswith(x7.GIAO_JEN)]
@@ -232,6 +256,7 @@ def tra(conn, ds_ma, hom_nay=None):
     for x in nho.values():
         x["hien_thi"] = hien_thi(x, hom_nay)
         x.pop("_them", None)
+        x.pop("_kien", None)
     return {"cap_nhat_luc": bo["cap_nhat_luc"], "so_ma": len(kq), "ket_qua": kq}
 
 
@@ -332,7 +357,8 @@ def hien_thi(x, hom_nay):
     else:
         tt = "da_dong"
     k_ma = xj.cac_khoa(ma)
-    note = []
+    kien = x.get("_kien") or []
+    note = [f"kiện {n}/{tong} của {goc}" for n, tong, goc in kien]     # tra đúng mã kiện tách
     for r in rows:
         # mã cặp: tra mã chính -> mã đổi / tracking phụ; tra mã đổi -> mã chính
         cap = []
@@ -340,13 +366,14 @@ def hien_thi(x, hom_nay):
             cap.append(r["note"][len("Tracking đổi của "):])
         if r["tracking_doi"]:
             cap.append(r["tracking_doi"])
-        if r["tracking"] and not (xj.cac_khoa(r["tracking"]) & k_ma):
+        if r["tracking"] and not (xj.cac_khoa(r["tracking"]) & k_ma) and not kien:
             cap.append(r["tracking"])            # tra bằng đuôi / wm / thiếu 420 -> hiện mã đầy đủ
         note += [c for c in cap if not (xj.cac_khoa(c) & k_ma)]
-    tach = [r for r in rows if r["cach_khop"] == "tach"]
-    if tach:
-        con = sum(1 for r in tach if r["chuyen"] == xj.CHUA_XEP)
-        note.append(f"tách {len(tach)} kiện" + (f" – còn {con} kiện chưa xếp" if con else ""))
+    tach = [r for r in rows if r["cach_khop"] == "tach" and not r["note"].startswith("Tracking đổi của ")]
+    if tach and not kien:
+        chua = [r["track_dong"] for r in tach if r["chuyen"] == xj.CHUA_XEP]
+        note.append(f"tách {len(tach)} kiện" +
+                    (f" – còn {len(chua)} kiện chưa xếp ({', '.join(chua)})" if chua else ""))
     elif len(rows) > 1:                          # vd cùng mã scan ở 2 kho: một kiện đã đi, một kiện còn
         con = sum(1 for r in rows if r["chuyen"] == xj.CHUA_XEP)
         if 0 < con < len(rows):

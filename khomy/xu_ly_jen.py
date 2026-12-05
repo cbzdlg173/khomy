@@ -8,6 +8,8 @@ Quy ước (đã chốt với người dùng 04/12/2026):
 - Tab REPACK*: [giờ repack, mã, loại hàng].
     * Gộp: dòng mã kiện ngắn (vd 10038) có loại hàng, ngay sau là các dòng tracking để trống loại hàng.
     * Tách: dòng "<đuôi tracking>-n" (vd 79477-1) ngay sau dòng repack của tracking gốc.
+      Số kiện = số dòng "-n" trong REPACK; kiện chưa có trong tab chuyến nào -> dòng "Chưa xếp chuyến" của
+      tracking gốc (Note "Tách", track đóng chuyến = mã kiện, repack 1 = giờ repack kiện đó).
 - Tab chuyến: tab có dòng "V1", "V2"… (mở thùng); các dòng sau thuộc thùng đó.
   Dòng trống giờ thì lấy giờ dòng trên và đánh dấu để tô màu khác.
 - Một tracking scan ở 2 tab kho thì giữ nguyên 2 dòng.
@@ -243,7 +245,7 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None):
 
     # 2. Repack: giờ repack, nhóm gộp, mảnh tách
     gop = {}        # khóa mã kiện gộp -> [mã con]
-    manh = {}       # khóa mảnh "79477-1" -> (mã gốc hoặc None, giờ repack)
+    manh = {}       # khóa mảnh "79477-1" -> (mã gốc hoặc None, giờ repack, chữ mã kiện)
     gio_repack_ma = {}
     for ten in tab_repack:
         rows = [o for o in tabs[ten] if len(o) > 1 and o[1].strip()]
@@ -269,7 +271,7 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None):
                     if not _re_manh.fullmatch(kj) and kj.endswith(m.group(1)):
                         goc = rows[j][1].strip()
                         break
-                manh[k] = (goc, gio)
+                manh[k] = (goc, gio, ma)
                 continue
             for h, _ in khop_co_ban(ma, doc_ngay(gio)):
                 if not h.repack:
@@ -277,6 +279,7 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None):
 
     # 3. Tab chuyến
     khong_scan = []
+    manh_da_len = set()     # kiện tách đã có trong một tab chuyến
     for ten in tab_chuyen:
         thung, gio_truoc = "", ""
         for o in tabs[ten]:
@@ -302,7 +305,8 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None):
                 for con in gop[k]:
                     khop += [(h, "gop", None) for h, _ in khop_co_ban(con, moc)]
             elif k in manh:
-                goc, gio_rp = manh[k]
+                manh_da_len.add(k)
+                goc, gio_rp, _ = manh[k]
                 nguon = goc or _re_manh.fullmatch(k).group(1)
                 khop = [(h, "tach", gio_rp) for h, _ in khop_co_ban(nguon, moc)]
             if not khop:
@@ -321,6 +325,21 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None):
             for h, cach, gio_rp in khop:
                 h.chuyen.append((e, cach, gio_rp))
 
+    # Kiện tách có trong REPACK mà chưa có trong tab chuyến nào -> một dòng "Chưa xếp chuyến" của tracking gốc
+    # (số kiện tách = số dòng "-n" trong REPACK, không phải số kiện đã lên chuyến).
+    manh_chua_xep, manh_khong_goc = 0, []
+    for k, (goc, gio_rp, ma) in manh.items():
+        if k in manh_da_len:
+            continue
+        khop = khop_co_ban(goc or _re_manh.fullmatch(k).group(1), doc_ngay(gio_rp))
+        if not khop:
+            manh_khong_goc.append(ma)
+            continue
+        e = {"chuyen": CHUA_XEP, "ngay_dong": "", "gio_tren": False, "track_dong": hien_thi(ma), "thung": ""}
+        for h, _ in khop:
+            h.chuyen.append((e, "tach", gio_rp))
+        manh_chua_xep += 1
+
     hang += [h for h in hana if h.chuyen]       # chỉ đưa hàng Hana đã lên chuyến Jen vào bảng
 
     # 4. noname
@@ -337,7 +356,7 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None):
         ds = sorted(h.chuyen, key=thu_tu) or [(None, "", None)]
         for e, cach, gio_rp in ds:
             mau = []
-            if e is None:
+            if e is None or e["chuyen"] == CHUA_XEP:
                 mau.append("chua_xep")
             elif h.ghi_chu:
                 mau.append("hana")
@@ -370,5 +389,6 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None):
         "khong_scan": len(khong_scan),
         "hana": sum(1 for h in hana if h.chuyen),
         "nhom_gop": len(gop), "manh_tach": len(manh),
+        "manh_chua_xep": manh_chua_xep, "manh_khong_goc": manh_khong_goc[:50],
     }
     return ra, tk
