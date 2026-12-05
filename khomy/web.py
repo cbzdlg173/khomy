@@ -20,6 +20,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from . import config, nguon as ng, tra as tra_cuu
+from .xu_ly_7939 import KHO_GIAO_JEN
 
 STATIC = Path(__file__).parent / "static"
 GOC = Path(__file__).resolve().parent.parent
@@ -155,14 +156,17 @@ TIEU_DE_CD = ["Tracking", "Tracking đổi", "NgayVeKho", "Kho", "Số ngày t�
 
 
 async def tq_chua_dong(req):
-    """Tracking chưa đóng chuyến của mọi nguồn JEN đang bật, tồn lâu nhất lên đầu (?tai=1 để tải Excel)."""
+    """Tracking chưa đóng chuyến của mọi nguồn JEN và 7939 (HANA) đang bật, tồn lâu nhất lên đầu (?tai=1 để tải Excel).
+    Gồm cả hàng 7939 đã giao Jen mà Jen chưa scan (Kho "7939 → Jen"): tồn tính từ ngày giao (cột ngày đóng)."""
     rows = q("""SELECT k.tracking, k.tracking_doi, k.ngay_ve_kho, k.kho,
-                       ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - k.ve_kho_ngay) AS so_ngay_ton,
+                       ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - t.tu_ngay) AS so_ngay_ton,
                        k.note, k.repack1, n.ten AS nguon
                 FROM ket_qua k JOIN nguon n ON n.id = k.nguon_id
-                WHERE n.bat AND n.kieu = 'JEN' AND k.chuyen = 'Chưa xếp chuyến'
+                CROSS JOIN LATERAL (SELECT CASE WHEN k.kho = %s THEN k.dong_ngay ELSE k.ve_kho_ngay END AS tu_ngay) t
+                WHERE n.bat AND n.kieu IN ('JEN', 'HANA')
+                  AND (k.chuyen = 'Chưa xếp chuyến' OR k.kho = %s)
                   AND k.note NOT LIKE 'Tracking đổi của%%'
-                ORDER BY k.ve_kho_ngay NULLS LAST, k.nguon_id, k.stt""")
+                ORDER BY t.tu_ngay NULLS LAST, n.kieu <> 'JEN', k.nguon_id, k.stt""", (KHO_GIAO_JEN, KHO_GIAO_JEN))
     if req.query_params.get("tai"):
         return _excel(f"chua_dong_chuyen_{dt.datetime.now(VN):%Y%m%d}", TIEU_DE_CD,
                       [list(r.values()) for r in rows], (36, 36, 20, 11, 11, 24, 20, 16))
@@ -367,9 +371,10 @@ LOC_XL = {
     "chua_xep": "chuyen = 'Chưa xếp chuyến'",
     "khong_scan": "note = 'Không scan'",
     "xanh": "mau LIKE '%%xanh%%'",
-    "gio_tren": "mau LIKE '%%gio_tren%%'",
+    "gio_tren": "(mau LIKE '%%gio_tren%%' OR mau LIKE '%%ngay_tren%%')",
     "tach_gop": "note IN ('Tách', 'Gộp')",
-    "hana": "kho = 'Hana'",
+    "hana": "mau LIKE '%%hana%%'",
+    "giao_jen": "mau LIKE '%%giao_jen%%'",
 }
 
 
@@ -408,9 +413,10 @@ async def xu_ly(req):
                       count(*) FILTER (WHERE chuyen = 'Chưa xếp chuyến') AS chua_xep,
                       count(*) FILTER (WHERE note = 'Không scan') AS khong_scan,
                       count(*) FILTER (WHERE mau LIKE '%%xanh%%') AS xanh,
-                      count(*) FILTER (WHERE mau LIKE '%%gio_tren%%') AS gio_tren,
+                      count(*) FILTER (WHERE mau LIKE '%%gio_tren%%' OR mau LIKE '%%ngay_tren%%') AS gio_tren,
                       count(*) FILTER (WHERE note IN ('Tách', 'Gộp')) AS tach_gop,
-                      count(*) FILTER (WHERE kho = 'Hana') AS hana
+                      count(*) FILTER (WHERE mau LIKE '%%hana%%') AS hana,
+                      count(*) FILTER (WHERE mau LIKE '%%giao_jen%%') AS giao_jen
                FROM ket_qua WHERE nguon_id = %s""", (nid,), mot=True)
     kho = [r["kho"] for r in q("SELECT DISTINCT kho FROM ket_qua WHERE nguon_id = %s AND kho <> '' ORDER BY 1", (nid,))]
     chuyen = [r["chuyen"] for r in q("""SELECT chuyen FROM ket_qua WHERE nguon_id = %s AND chuyen <> ''
@@ -432,7 +438,8 @@ async def tai_xu_ly(req):
         c.font = Font(bold=True)
     ws.freeze_panes = "A2"
     to = {"xanh": PatternFill("solid", fgColor="66FF33"), "chua_xep": PatternFill("solid", fgColor="FFC58A"),
-          "khong_scan": PatternFill("solid", fgColor="FFB3B3"), "hana": PatternFill("solid", fgColor="9FD8FF")}
+          "khong_scan": PatternFill("solid", fgColor="FFB3B3"), "hana": PatternFill("solid", fgColor="9FD8FF"),
+          "giao_jen": PatternFill("solid", fgColor="9EE6DC")}
     to_gio = PatternFill("solid", fgColor="D9B3FF")
     for i, r in enumerate(rows, 2):
         ws.append([r[c] for c in COT_XL])
@@ -443,6 +450,8 @@ async def tai_xu_ly(req):
                 c.fill = nen
         if "gio_tren" in mau:
             ws.cell(row=i, column=7).fill = to_gio
+        if "ngay_tren" in mau:
+            ws.cell(row=i, column=3).fill = to_gio
     for col, rong in zip("ABCDEFGHIJKL", (36, 22, 20, 36, 11, 16, 20, 36, 20, 12, 8, 12)):
         ws.column_dimensions[col].width = rong
     buf = io.BytesIO(); wb.save(buf)

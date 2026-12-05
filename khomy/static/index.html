@@ -39,7 +39,7 @@
   .msg { padding:8px 10px; border-radius:6px; margin-top:8px; }
   .msg.ok { background:#dafbe1; } .msg.err { background:#ffebe9; }
   .hl { background:#fff3b0; }
-  tr.xanh td { background:#c9f7b5; } tr.chua_xep td { background:#ffe0bd; } tr.khong_scan td { background:#ffd1d1; } tr.hana td { background:#cfeaff; }
+  tr.xanh td { background:#c9f7b5; } tr.chua_xep td { background:#ffe0bd; } tr.khong_scan td { background:#ffd1d1; } tr.hana td { background:#cfeaff; } tr.giao_jen td { background:#c8f2ec; }
   td.gio_tren { background:#e4ccff !important; }
   .chip { cursor:pointer; padding:4px 10px; border-radius:14px; border:1px solid var(--bd); background:#fff; font-size:13px; }
   .chip.on { background:#111827; color:#fff; border-color:#111827; }
@@ -128,7 +128,7 @@ async function tongQuan() {
   ${d.nguon.map(n => `<div class="card tq" data-id="${n.id}"></div>`).join('')}
   <div class="card"><div class="bar" style="justify-content:space-between"><h2 style="margin:0">Tracking chưa đóng chuyến <span class="mu" id="cdSo"></span></h2>
     <button class="pri" onclick="location.href='/api/tong-quan/chua-dong?tai=1'">Tải Excel</button></div>
-    <div class="mu" style="margin-bottom:8px">Hana chỉ tính phần đã gửi sang Jen; đóng chuyến riêng của Hana (tab H1–H9) chưa xử lý.</div>
+    <div class="mu" style="margin-bottom:8px">Gồm hàng tồn ở kho Jen, kho 7939, và hàng 7939 đã giao Jen mà Jen chưa scan (Kho “7939 → Jen”, tồn tính từ ngày giao).</div>
     <div id="cd" class="mu">Đang tải…</div></div>`;
   const xl = $('#xemLoi');
   if (xl) xl.onclick = e => { e.preventDefault();
@@ -198,14 +198,15 @@ async function xuLy() {
       <span class="chu" style="background:#c9f7b5;margin-left:0"></span>khớp gián tiếp (tracking đổi, mã wm, đuôi số, tách, gộp)
       <span class="chu" style="background:#ffe0bd"></span>chưa xếp chuyến
       <span class="chu" style="background:#ffd1d1"></span>không scan
-      <span class="chu" style="background:#cfeaff"></span>hàng Hana chuyển sang
-      <span class="chu" style="background:#e4ccff"></span>giờ đóng chuyến lấy dòng trên</div>
+      <span class="chu" style="background:#cfeaff"></span>hàng 7939 chuyển sang (file Jen)
+      <span class="chu" style="background:#c8f2ec"></span>7939 đã giao Jen, chưa lên chuyến
+      <span class="chu" style="background:#e4ccff"></span>ngày giờ lấy dòng trên</div>
     <div id="kq"></div></div>`;
   let loc = sessionStorage.xlLoc || '';
   const ng = $('#ng'); if (sessionStorage.xlNguon && ds.some(n => n.id == sessionStorage.xlNguon)) ng.value = sessionStorage.xlNguon;
   const thamSo = p => `nguon_id=${ng.value}&loc=${loc}&kho=${encodeURIComponent($('#kho').value)}&chuyen=${encodeURIComponent($('#chuyen').value)}&q=${encodeURIComponent($('#q').value.trim())}&trang=${p}`;
   const NHAN = [['', 'Tất cả', 'tat_ca'], ['chua_xep', 'Chưa xếp chuyến', 'chua_xep'], ['khong_scan', 'Không scan', 'khong_scan'],
-                ['xanh', 'Khớp gián tiếp', 'xanh'], ['tach_gop', 'Tách / Gộp', 'tach_gop'], ['hana', 'Hana chuyển sang', 'hana'], ['gio_tren', 'Giờ lấy dòng trên', 'gio_tren']];
+                ['xanh', 'Khớp gián tiếp', 'xanh'], ['tach_gop', 'Tách / Gộp', 'tach_gop'], ['hana', '7939 chuyển sang', 'hana'], ['giao_jen', 'Đã giao Jen', 'giao_jen'], ['gio_tren', 'Ngày giờ lấy dòng trên', 'gio_tren']];
   const xem = async (p, napLoc) => {
     sessionStorage.xlNguon = ng.value; sessionStorage.xlLoc = loc;
     const d = await api('/api/xu-ly?' + thamSo(p));
@@ -218,7 +219,7 @@ async function xuLy() {
     $('#chips').innerHTML = NHAN.map(([k, t, f]) => `<span class="chip ${k === loc ? 'on' : ''}" data-k="${k}">${t} (${so(d.dem[f])})</span>`).join('');
     $('#chips').querySelectorAll('.chip').forEach(c => c.onclick = () => { loc = c.dataset.k; xem(1); });
     $('#kq').innerHTML = `<div class="wrap"><table class="raw"><tr><th>#</th><th>Tracking</th><th>Note</th><th>NgayVeKho</th><th>Tracking đổi</th><th>Kho</th><th>Chuyến</th><th>Ngày đóng chuyến</th><th>track đóng chuyến</th><th>repack 1</th><th>repack2</th><th>Thùng</th><th>noname</th></tr>
-      ${d.dong.map(r => `<tr class="${esc(r.mau)}"><td class="n">${r.stt}</td><td>${esc(r.tracking)}</td><td>${esc(r.note)}</td><td>${esc(r.ngay_ve_kho)}</td><td>${esc(r.tracking_doi)}</td><td>${esc(r.kho)}</td><td>${esc(r.chuyen)}</td>
+      ${d.dong.map(r => `<tr class="${esc(r.mau)}"><td class="n">${r.stt}</td><td>${esc(r.tracking)}</td><td>${esc(r.note)}</td><td class="${r.mau.includes('ngay_tren') ? 'gio_tren' : ''}">${esc(r.ngay_ve_kho)}</td><td>${esc(r.tracking_doi)}</td><td>${esc(r.kho)}</td><td>${esc(r.chuyen)}</td>
         <td class="${r.mau.includes('gio_tren') ? 'gio_tren' : ''}">${esc(r.ngay_dong)}</td><td>${esc(r.track_dong)}</td><td>${esc(r.repack1)}</td><td>${esc(r.repack2)}</td><td>${esc(r.thung)}</td><td>${esc(r.noname)}</td></tr>`).join('')}</table></div>`;
     $('#kq').append(nutTrang(d, xem));
   };

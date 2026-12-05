@@ -4,29 +4,25 @@ Khớp đúng quy luật bước 2 (xu_ly_jen._tao_bo_khop): bỏ ký tự ẩn,
 Nguồn tra, theo thứ tự:
   1. ket_qua của mọi file Jen (cả file đã lưu trữ); khớp ở nhiều file thì lấy file mới nhất (them_luc).
      Mỗi dòng được tra theo cột tracking và track_dong (dòng "Không scan", mã kiện gộp, mảnh tách).
-  2. Tab chuyến riêng của Hana = tab có hàng tiêu đề "Ngày đóng chuyến | Trackings …" (không dựa vào tên tab;
-     vd H8 30/11/26 - 518.2, ĐÓNG CHUYẾN 01, Drop 29/10 180.15 V60) -> "Đã lên chuyến Hana H8 (30/11/26)" /
-     "Đã lên chuyến Hana Drop 29/10 180.15 V60".
-     Cũng dùng khi ket_qua chỉ báo "Chưa xếp chuyến".
-  3. Tab SCAN thô của file Hana đang bật (hàng ở Hana chưa lên chuyến nào).
-  4. dong_da_xoa: dòng bị xóa khỏi tab chuyến Hana -> vẫn báo đã lên chuyến Hana; khác thì ghi chú "kho đã xóa khỏi tab …".
+  2. ket_qua của file 7939 (kiểu HANA, xem xu_ly_7939): dòng có chuyến là tab chuyến 7939 -> "Đã lên chuyến 7939 H8
+     (30/11/26)" / "Đã lên chuyến 7939 Drop 29/10 180.15 V60". Cũng dùng khi ket_qua Jen chỉ báo "Chưa xếp chuyến".
+  3. Dòng 7939 chưa lên chuyến (chưa xếp / đã giao Jen mà Jen chưa scan) -> "Đang ở kho 7939 (scan 24/09)…".
+  4. dong_da_xoa: dòng bị xóa khỏi tab chuyến 7939 -> vẫn báo đã lên chuyến 7939; khác thì ghi chú "kho đã xóa khỏi tab …".
   5. Vẫn không thấy -> các tab TAB_NONAME (VN, MY, AMAZON CASE, RETURN SENDER, HOLD) của mọi file NONAME đang bật
      (cột B, C), CHỈ khớp đúng mã (cac_khoa, cả 420+ZIP), không khớp đuôi số / wm -> "Ở noname",
      Note "NONAME 2026 – tab RETURN SENDER dòng 12" (số dòng thật trên sheet).
-Chỉ mục giữ trong bộ nhớ, dựng lại khi ket_qua_tong / dữ liệu thô Hana đổi.
+Chỉ mục giữ trong bộ nhớ, dựng lại khi ket_qua_tong / dữ liệu thô 7939 / NONAME đổi.
 """
 import datetime as dt
 import logging
 import re
 import time
 
-from . import xu_ly, xu_ly_jen as xj
+from . import xu_ly, xu_ly_7939 as x7, xu_ly_jen as xj
 
 log = logging.getLogger("khomy.tra")
 VN = dt.timezone(dt.timedelta(hours=7))
 TOI_DA = 2000
-_re_tab_h = re.compile(r"\s*(H\d+)\b\s*(\d{1,2}/\d{1,2}/\d{2,4})?", re.I)
-_re_thung = re.compile(r"TH[UÙ]NG\s*(\d+)", re.I)
 # Tab noname được tra (đã kiểm bố cục 05/12/2026: A ngày giờ, B mã, C mã phụ; HOLD có dòng chỉ có mã ở C).
 # Tab mới thêm vào file noname KHÔNG tự được đọc: kiểm bố cục rồi thêm tên vào đây (theo thứ tự hiển thị).
 TAB_NONAME = ["VN", "MY", "AMAZON CASE", "RETURN SENDER", "HOLD"]
@@ -35,69 +31,19 @@ COT = ["tracking", "note", "ngay_ve_kho", "tracking_doi", "kho", "chuyen", "ngay
 
 
 class _H:
-    """Một dòng ket_qua dưới dạng 'hàng' cho _tao_bo_khop."""
+    """Một dòng ket_qua dưới dạng 'hàng' cho _tao_bo_khop. phu=True (file 7939): tra cả cột tracking_doi
+    (dòng "Không scan" giữ tracking phụ của tab chuyến ở đó)."""
     __slots__ = ("id", "tracking", "khoa", "khoa_doi", "ngay_dt")
 
-    def __init__(self, i, r):
+    def __init__(self, i, r, phu=False):
         self.id = i
         self.tracking = xj.hien_thi(r["tracking"] or r["track_dong"])
         self.khoa = set()
         for x in (r["tracking"], r["track_dong"]):
-            if xj.la_ma(x):
+            if xj.la_ma(x) or x7.la_ma_7939(x):
                 self.khoa |= xj.cac_khoa(x)
-        self.khoa_doi = set()
+        self.khoa_doi = xj.cac_khoa(r["tracking_doi"]) if phu and not r["tracking"] else set()
         self.ngay_dt = None
-
-
-class _HH:
-    """Một dòng trong tab chuyến Hana: [ngày đóng, tracking, loại hàng, kg, tracking phụ, ghi chú]."""
-    __slots__ = ("id", "tracking", "doi", "khoa", "khoa_doi", "ngay_dt", "tab", "ngay_dong", "thung")
-
-    def __init__(self, i, tab, o, thung):
-        g = lambda j: o[j] if j < len(o) else ""
-        self.id, self.tab, self.thung = i, tab.strip(), thung
-        self.tracking, self.doi = xj.hien_thi(g(1)), xj.hien_thi(g(4)) if xj.la_ma(g(4)) else ""
-        self.khoa, self.khoa_doi = xj.cac_khoa(g(1)), xj.cac_khoa(self.doi)
-        self.ngay_dong, self.ngay_dt = xj.hien_thi(g(0)), None
-
-
-def la_tab_chuyen_hana(rows):
-    """Tab chuyến Hana: trong vài dòng đầu có hàng tiêu đề "Ngày đóng chuyến | Trackings | Loại Hàng | Số Kg …".
-    Ô "Ngày đóng chuyến" có khi bị gõ đè (tab H4 ghi "6") -> chấp nhận nếu có "Loại hàng | Số Kg"."""
-    for o in rows[:5]:
-        c = [" ".join((o[j] if j < len(o) else "").lower().split()) for j in range(4)]
-        if c[1].startswith("tracking") and (c[0].startswith("ngày đóng chuyến")
-                                            or (c[2].startswith("loại hàng") and c[3].startswith("số kg"))):
-            return True
-    return False
-
-
-def _chuyen_hana(tabs):
-    """tabs: {"<file> | <tab>": rows} của file Hana -> (các dòng hàng trong tab chuyến, tên các tab chuyến)."""
-    ra, ten_tab = [], set()
-    for ten, rows in tabs.items():
-        tab = ten.split(" | ", 1)[1]
-        if not la_tab_chuyen_hana(rows):
-            continue
-        ten_tab.add(tab.strip())
-        thung = ""
-        for o in rows:
-            trk = o[1] if len(o) > 1 else ""
-            m = _re_thung.fullmatch(xj.hien_thi(trk))
-            if m:
-                thung = m.group(1)
-            elif xj.la_ma(trk) and not xj.la_ghi_chu_cat(trk):
-                ra.append(_HH(len(ra), tab, o, thung))
-    return ra, ten_tab
-
-
-def _ten_chuyen_hana(tab):
-    """"H8 30/11/26 - 518.2" -> "Hana H8 (30/11/26)"; tên khác giữ nguyên: "Hana Drop 29/10 180.15 V60"."""
-    tab = tab.strip()
-    m = _re_tab_h.fullmatch(tab.split(" - ")[0].strip())
-    if m:
-        return f"Hana {m.group(1).upper()}" + (f" ({m.group(2)})" if m.group(2) else "")
-    return f"Hana {tab}"
 
 
 _bo = {"phien_ban": None}
@@ -122,26 +68,26 @@ def _dung(conn):
         if _bo["phien_ban"] == pb:
             return _bo
         t0 = time.time()
-        cur.execute("""SELECT k.nguon_id, n.ten AS nguon, n.them_luc, k.stt, """ +
+        cur.execute("""SELECT k.nguon_id, n.ten AS nguon, n.them_luc, n.kieu, k.stt, """ +
                     ", ".join("k." + c for c in COT) + """, k.ve_kho_ngay, k.dong_ngay
                        FROM ket_qua k JOIN nguon n ON n.id = k.nguon_id
-                       WHERE n.kieu = 'JEN' ORDER BY k.nguon_id, k.stt""")
+                       WHERE n.kieu IN ('JEN', 'HANA') ORDER BY k.nguon_id, k.stt""")
         cols = [c.name for c in cur.description]
-        dong = [dict(zip(cols, r)) for r in cur.fetchall()]
+        tat_ca = [dict(zip(cols, r)) for r in cur.fetchall()]
         cur.execute("""SELECT n.ten, d.tab, d.dong, d.o FROM raw_dong d JOIN nguon n ON n.id = d.nguon_id
                        WHERE n.bat AND n.kieu = 'NONAME' AND upper(trim(d.tab)) = ANY(%s)
                        ORDER BY n.id, d.tab, d.dong""", (TAB_NONAME,))
         noname = _chi_muc_noname(cur.fetchall())
-    hang = [_H(i, r) for i, r in enumerate(dong)]
+    dong = [r for r in tat_ca if r["kieu"] == "JEN"]
+    dong_h = [r for r in tat_ca if r["kieu"] == "HANA"]
     tabs_hana = xu_ly._hana(conn)
-    hana = xj.doc_hana(tabs_hana, 0)
-    ch, tab_ch = _chuyen_hana(tabs_hana)
-    _bo.update(phien_ban=pb, dong=dong, khop=xj._tao_bo_khop(hang),
-               hana=hana, khop_hana=xj._tao_bo_khop(hana), khop_ch=xj._tao_bo_khop(ch),
+    tab_ch = {t.split(" | ", 1)[1].strip() for t, rows in tabs_hana.items() if x7.la_tab_chuyen(rows)}
+    _bo.update(phien_ban=pb, dong=dong, khop=xj._tao_bo_khop([_H(i, r) for i, r in enumerate(dong)]),
+               dong_h=dong_h, khop_h=xj._tao_bo_khop([_H(i, r, True) for i, r in enumerate(dong_h)]),
                tab_ch=tab_ch, noname=noname, tab_hana={t.split(" | ", 1)[1].strip() for t in tabs_hana},
                cap_nhat_luc=pb[0])
-    log.info("Dựng chỉ mục tra: %d dòng ket_qua, %d mã Hana, %d dòng chuyến Hana (%d tab), %d khóa noname | %.1fs",
-             len(dong), len(hana), len(ch), len(tab_ch), len(noname), time.time() - t0)
+    log.info("Dựng chỉ mục tra: %d dòng ket_qua Jen, %d dòng ket_qua 7939 (%d tab chuyến), %d khóa noname | %.1fs",
+             len(dong), len(dong_h), len(tab_ch), len(noname), time.time() - t0)
     return _bo
 
 
@@ -157,27 +103,6 @@ def _chi_muc_noname(rows):
                     if not ds or ds[-1][:3] != (ten, tab, dong):
                         ds.append((ten, tab, dong, o))
     return nn
-
-
-def _tim_noname(x, bo):
-    """Mã vẫn "Không tìm thấy" -> tra đúng mã trong các tab noname (VN trước, rồi MY, …)."""
-    thay, da = [], set()
-    for k in xj.cac_khoa(x["ma"]):
-        for t in bo["noname"].get(k, ()):
-            if t[:3] not in da:
-                da.add(t[:3])
-                thay.append(t)
-    if not thay:
-        return
-    thay.sort(key=lambda t: (t[0], TAB_NONAME.index(t[1].strip().upper()), t[2]))
-    cho = [f"{ten} – tab {tab.strip()} dòng {dong}" for ten, tab, dong, _ in thay]
-    x["trang_thai"] = x["trang_thai"].replace("Không tìm thấy", "Ở noname – " + "; ".join(cho), 1)
-    x["loai"], x["nguon"] = "noname", thay[0][0]
-    g = lambda o, j: o[j] if j < len(o) else ""
-    x["dong"] = [{c: "" for c in COT} | {
-        "tracking": xj.hien_thi(g(o, 1)), "tracking_doi": xj.hien_thi(g(o, 2)) if xj.la_ma(g(o, 2)) else "",
-        "note": c, "ngay_ve_kho": g(o, 0).strip(), "kho": "Noname", "mau": "noname", "nguon": ten}
-        for (ten, _, _, o), c in zip(thay, cho)]
 
 
 # ---------------- trạng thái ----------------
@@ -249,10 +174,10 @@ def tra(conn, ds_ma, hom_nay=None):
             kq.append(x)
             continue
         khop = bo["khop"](ma)
-        kch = bo["khop_ch"](ma)
-        kh = bo["khop_hana"](ma)
-        if kch and (not khop or all(bo["dong"][h.id]["chuyen"] == xj.CHUA_XEP for h, _ in khop)):
-            _len_chuyen_hana(x, [h for h, _ in kch], kh[0][0] if kh else None)
+        kh = [bo["dong_h"][h.id] for h, _ in bo["khop_h"](ma)]
+        ch = [r for r in kh if r["chuyen"].strip() in bo["tab_ch"]]
+        if ch and (not khop or all(bo["dong"][h.id]["chuyen"] == xj.CHUA_XEP for h, _ in khop)):
+            _len_chuyen_7939(x, ch)
         elif khop:
             theo_file = {}
             for h, _ in khop:
@@ -265,18 +190,14 @@ def tra(conn, ds_ma, hom_nay=None):
             x["cung_co_o"] = [rs[0]["nguon"] for rs in files[1:]]
             x["dong"] = [_dong_ra(r) for r in rows]
         else:
-            if kh:
-                h = kh[0][0]
-                giao = h.ghi_chu.replace("Hana chuyển sang", "").strip()
-                x["trang_thai"] = (f"Đang ở kho Hana (scan {_ngay_ngan(h.ngay)})"
-                                   + (f", đã chuyển sang Jen {giao}" if giao else "") + ", chưa đóng chuyến")
-                x["loai"], x["nguon"] = "hana", "Kho Hana (SCAN)"
-                x["_them"] = [f"Đang ở kho Hana (scan {_ngay_ngan(h.ngay)})"
-                              + (f", đã chuyển sang Jen {giao}" if giao else "")]
+            da_jen = [r for r in kh if r["chuyen"] != xj.CHUA_XEP and not r["chuyen"].startswith(x7.GIAO_JEN)]
+            if da_jen:                             # khớp ở 7939, đã lên chuyến Jen (Jen không khớp được mã này)
+                x["trang_thai"], x["loai"] = trang_thai(da_jen, hom_nay)
+                x["nguon"] = da_jen[0]["nguon"]
+                x["dong"] = [_dong_ra(r) for r in da_jen]
+            elif kh:
+                _o_kho_7939(x, kh)
                 can_xoa.append(x)
-                x["dong"] = [{c: "" for c in COT} | {
-                    "tracking": h.tracking, "note": h.ghi_chu, "ngay_ve_kho": h.ngay, "tracking_doi": h.doi,
-                    "kho": "Hana", "chuyen": xj.CHUA_XEP, "mau": "hana", "nguon": "Kho Hana (SCAN)"}]
             else:
                 x["trang_thai"], x["loai"] = "Không tìm thấy", "khong_thay"
                 can_xoa.append(x)
@@ -293,18 +214,35 @@ def tra(conn, ds_ma, hom_nay=None):
     return {"cap_nhat_luc": bo["cap_nhat_luc"], "so_ma": len(kq), "ket_qua": kq}
 
 
-def _len_chuyen_hana(x, ds, h_scan):
-    """ds: các dòng _HH khớp mã (tab H*). h_scan: hàng trong tab SCAN Hana nếu có (lấy ngày về kho)."""
-    x["trang_thai"] = "Đã lên chuyến " + ", ".join(_duy_nhat(_ten_chuyen_hana(h.tab) for h in ds))
-    x["loai"], x["nguon"] = "da_dong", "Kho Hana (chuyến)"
+def _len_chuyen_7939(x, ds):
+    """ds: các dòng ket_qua file 7939 khớp mã, chuyến là tab chuyến 7939."""
+    x["trang_thai"] = "Đã lên chuyến " + ", ".join(_duy_nhat(x7.ten_chuyen(r["chuyen"]) for r in ds))
+    x["loai"], x["nguon"] = "da_dong", "Kho 7939 (chuyến)"
     x["dong"] = [{c: "" for c in COT} | {
-        "tracking": h.tracking, "note": "Chuyến Hana", "ngay_ve_kho": h_scan.ngay if h_scan else "",
-        "tracking_doi": h.doi, "kho": "Hana", "chuyen": h.tab, "ngay_dong": h.ngay_dong, "track_dong": h.tracking, "thung": h.thung,
-        "mau": "xanh", "nguon": "Kho Hana (chuyến)", "hana_chuyen": True} for h in ds]
+        "tracking": r["tracking"] or r["track_dong"],
+        "note": r["note"] if r["note"].startswith("Tracking đổi của ") else NOTE_CHUYEN_7939,
+        "ngay_ve_kho": r["ngay_ve_kho"], "tracking_doi": r["tracking_doi"], "kho": r["kho"] or x7.KHO,
+        "chuyen": r["chuyen"], "ngay_dong": r["ngay_dong"], "track_dong": r["track_dong"], "thung": r["thung"],
+        "mau": "xanh", "nguon": "Kho 7939 (chuyến)", "hana_chuyen": True} for r in ds]
+
+
+def _o_kho_7939(x, ds):
+    """ds: các dòng ket_qua 7939 khớp mã, chưa lên chuyến (chưa xếp / đã giao Jen mà Jen chưa scan)."""
+    xa = dt.datetime(9999, 1, 1)
+    r = min(ds, key=lambda r: xj.doc_ngay(r["ngay_ve_kho"]) or xa)
+    giao = next((g["ngay_dong"].split(" ")[0] for g in ds if g["kho"] == x7.KHO_GIAO_JEN and g["ngay_dong"]), "")
+    dang = f"Đang ở kho 7939 (scan {_ngay_ngan(r['ngay_ve_kho'])})" + (f", đã chuyển sang Jen {giao}" if giao else "")
+    x["trang_thai"] = dang + ", chưa đóng chuyến"
+    x["loai"], x["nguon"] = "hana", "Kho 7939 (SCAN)"
+    x["_them"] = [dang]
+    x["dong"] = [{c: "" for c in COT} | {
+        "tracking": r["tracking"], "note": xj.NOTE_7939_JEN + (f" {giao}" if giao else ""),
+        "ngay_ve_kho": r["ngay_ve_kho"], "tracking_doi": r["tracking_doi"], "kho": r["kho"], "chuyen": xj.CHUA_XEP,
+        "mau": "hana", "nguon": "Kho 7939 (SCAN)"}]
 
 
 def _la_dong_chuyen_hana(bo, tab, o):
-    """Dòng đã xóa thuộc tab chuyến Hana? Tab còn trong file: theo hàng tiêu đề (bo["tab_ch"]).
+    """Dòng đã xóa thuộc tab chuyến 7939? Tab còn trong file: theo hàng tiêu đề (bo["tab_ch"]).
     Tab đã đổi tên / xóa (không còn tiêu đề để xem): dòng có dạng [ngày đóng, tracking, …] và tab không phải SCAN."""
     tab = tab.strip()
     if tab in bo["tab_hana"]:
@@ -313,8 +251,8 @@ def _la_dong_chuyen_hana(bo, tab, o):
 
 
 def _ghi_chu_da_xoa(conn, ds, bo):
-    """Mã không tìm thấy / đang ở Hana mà từng có trong dong_da_xoa:
-    - dòng bị xóa khỏi tab chuyến Hana -> "Đã lên chuyến Hana H8 (30/11/26) (kho đã xóa dòng ngày …)";
+    """Mã không tìm thấy / đang ở kho 7939 mà từng có trong dong_da_xoa:
+    - dòng bị xóa khỏi tab chuyến 7939 -> "Đã lên chuyến 7939 H8 (30/11/26) (kho đã xóa dòng ngày …)";
     - còn lại -> thêm "(kho đã xóa khỏi tab X ngày …)" (chỉ cho mã không tìm thấy)."""
     khoa = {}
     for x in ds:
@@ -325,7 +263,7 @@ def _ghi_chu_da_xoa(conn, ds, bo):
                        LEFT JOIN nguon n ON n.id = x.nguon_id
                        WHERE x.ma && %s::text[] ORDER BY x.xoa_luc DESC""", (list(khoa),))
         ds_xoa = [(*r[:4], r[4] == "HANA" and _la_dong_chuyen_hana(bo, r[1], r[5])) for r in cur.fetchall()]
-        ds_xoa.sort(key=lambda r: not r[4])          # dòng chuyến Hana trước (sort giữ thứ tự xoa_luc mới trước)
+        ds_xoa.sort(key=lambda r: not r[4])          # dòng chuyến 7939 trước (sort giữ thứ tự xoa_luc mới trước)
         for nguon_ten, tab, ma, xoa_luc, mh in ds_xoa:
             ngay = f"{xoa_luc.astimezone(VN):%d/%m/%Y}"
             for m in ma:
@@ -333,11 +271,11 @@ def _ghi_chu_da_xoa(conn, ds, bo):
                     if "đã xóa" in x["trang_thai"]:
                         continue
                     if mh:
-                        x["trang_thai"] = (f"Đã lên chuyến {_ten_chuyen_hana(tab)}"
+                        x["trang_thai"] = (f"Đã lên chuyến {x7.ten_chuyen(tab)}"
                                            f" (kho đã xóa dòng ngày {ngay})")
                         x["loai"] = "da_dong"
                         if not x["dong"]:
-                            x["dong"] = [{c: "" for c in COT} | {"tracking": xj.hien_thi(x["ma"]), "kho": "Hana",
+                            x["dong"] = [{c: "" for c in COT} | {"tracking": xj.hien_thi(x["ma"]), "kho": x7.KHO,
                                                                   "nguon": nguon_ten}]
                         for r in x["dong"]:
                             r.update(chuyen=tab, mau="xanh", hana_chuyen=True)
@@ -351,7 +289,8 @@ def _ghi_chu_da_xoa(conn, ds, bo):
 TOM_TAT = {"da_dong": "Đã đóng chuyến", "chua_xep": "Chưa xếp chuyến", "khong_thay": "Không tìm thấy",
            "noname": "Ở noname"}
 COT_HIEN = ["ngay_ve_kho", "kho", "chuyen", "ngay_dong", "track_dong", "repack1", "thung", "noname"]
-_NOTE_DA_XU_LY = ("Tách", "Gộp", "wm", "Không scan", "Chuyến Hana", "Tracking đổi của")
+NOTE_CHUYEN_7939 = "Chuyến 7939"
+_NOTE_DA_XU_LY = ("Tách", "Gộp", "wm", "Không scan", NOTE_CHUYEN_7939, "Tracking đổi của")
 
 
 def hien_thi(x, hom_nay):
@@ -393,8 +332,8 @@ def hien_thi(x, hom_nay):
             note.append("wm")
         if r["note"] == xj.KHONG_SCAN:
             note.append("Không scan")
-        elif r["note"] and r["note"] != "Hana chuyển sang" and not r["note"].startswith(_NOTE_DA_XU_LY):
-            note.append(r["note"])               # vd "Hana chuyển sang 03/12"
+        elif r["note"] and r["note"] != xj.NOTE_7939_JEN and not r["note"].startswith(_NOTE_DA_XU_LY):
+            note.append(r["note"])               # vd "7939 chuyển sang 03/12"
         if r["chuyen"] == xj.CHUA_XEP and r.get("ve_kho_ngay"):
             note.append(f"tồn {(hom_nay - r['ve_kho_ngay']).days} ngày")
     note += x.get("_them", [])
@@ -404,7 +343,7 @@ def hien_thi(x, hom_nay):
     for r in rows:
         h = {c: r.get(c, "") or "" for c in COT_HIEN}
         if r.get("hana_chuyen"):
-            h["chuyen"] = _ten_chuyen_hana(r["chuyen"])
+            h["chuyen"] = x7.ten_chuyen(r["chuyen"])
         if h not in bang:
             bang.append(h)
     ra = {"trang_thai": TOM_TAT[tt], "mau": tt, "note": "\n".join(_duy_nhat(note))}

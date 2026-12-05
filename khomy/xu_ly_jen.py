@@ -21,6 +21,8 @@ COT = ["tracking", "note", "ngay_ve_kho", "tracking_doi", "kho", "chuyen", "ngay
 
 CHUA_XEP = "Chưa xếp chuyến"
 KHONG_SCAN = "Không scan"
+KHO_7939_JEN = "7939 · Giao Tri"      # hàng file 7939 (kho Hana) lên chuyến Jen mà kho Jen không scan
+NOTE_7939_JEN = "7939 chuyển sang"
 
 _re_v = re.compile(r"V\d+", re.I)
 _re_wm_day_du = re.compile(r"([A-Z]\d{5})E\d{2,4}")
@@ -165,7 +167,7 @@ def _tao_bo_khop(hang):
 
 
 def doc_hana(hana_tabs, id_bat_dau):
-    """Hàng của kho Hana từ các tab có chữ SCAN (SCAN DAILY…, Scan Giao Tri).
+    """Hàng của kho 7939 (Hana) từ các tab có chữ SCAN (SCAN DAILY…, Scan Giao Tri).
     Mỗi khối 4 cột = [ngày giờ scan, tracking, tracking phụ, ghi chú]. Một tracking chỉ giữ một hàng:
     ngày về kho = lần scan sớm nhất ở tab SCAN DAILY, kèm ngày ở tab "Scan Giao Tri" (lô gửi sang Jen)."""
     gop = {}
@@ -194,10 +196,25 @@ def doc_hana(hana_tabs, id_bat_dau):
                     g["ve"] = hien_thi(ngay)
     hang = []
     for g in gop.values():
-        h = _Hang(id_bat_dau + len(hang), "Hana", 0, g["ve"] or g["giao"] or "", g["trk"], g["phu"])
-        h.ghi_chu = "Hana chuyển sang" + (f" {g['giao'].split(' ')[0]}" if g["giao"] else "")
+        h = _Hang(id_bat_dau + len(hang), KHO_7939_JEN, 0, g["ve"] or g["giao"] or "", g["trk"], g["phu"])
+        h.ghi_chu = NOTE_7939_JEN + (f" {g['giao'].split(' ')[0]}" if g["giao"] else "")
         hang.append(h)
     return hang
+
+
+def gan_noname(hang, noname_rows):
+    """Cột noname = ngày (không giờ) của mã ở tab VN file noname (cột B, C)."""
+    nn = {}
+    for o in noname_rows:
+        ngay = o[0].strip().split(" ")[0] if o else ""
+        for c in o[1:3]:
+            for k in cac_khoa(c):
+                nn.setdefault(k, ngay)
+    for h in hang:
+        for k in h.khoa | h.khoa_doi:
+            if k in nn:
+                h.noname = nn[k]
+                break
 
 
 def xu_ly(tabs, noname_rows=(), hana_tabs=None):
@@ -307,17 +324,7 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None):
     hang += [h for h in hana if h.chuyen]       # chỉ đưa hàng Hana đã lên chuyến Jen vào bảng
 
     # 4. noname
-    nn = {}
-    for o in noname_rows:
-        ngay = o[0].strip().split(" ")[0] if o else ""
-        for c in o[1:3]:
-            for k in cac_khoa(c):
-                nn.setdefault(k, ngay)
-    for h in hang:
-        for k in h.khoa | h.khoa_doi:
-            if k in nn:
-                h.noname = nn[k]
-                break
+    gan_noname(hang, noname_rows)
 
     # 5. Dựng bảng
     xa = dt.datetime(9999, 1, 1)
