@@ -14,3 +14,5 @@ GOOGLE_CREDENTIALS = os.environ.get("KHOMY_GOOGLE_CREDENTIALS", "/opt/khomy/secr
 GOOGLE_USER_TOKEN = os.environ.get("KHOMY_GOOGLE_USER_TOKEN", "/opt/khomy/secrets/fastmuaho_token.json")
 # Số tab đọc trong một lần gọi API (giữ nhỏ để không vượt giới hạn dung lượng trả về)
 TABS_PER_REQUEST = int(os.environ.get("KHOMY_TABS_PER_REQUEST", "8"))
+# Khóa cho API /api/tra (Apps Script gọi vào), nhiều khóa cách nhau bằng dấu phẩy. Gửi qua header X-API-Key.
+API_KEYS = [k.strip() for k in os.environ.get("KHOMY_API_KEYS", "").split(",") if k.strip()]

@@ -6,6 +6,7 @@ Mở:    prod công khai http://<VPS>:8092 (KHOMY_WEB_HOST=0.0.0.0); staging qua
 import base64
 import datetime as dt
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -18,7 +19,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
-from . import config, nguon as ng
+from . import config, nguon as ng, tra as tra_cuu
 
 STATIC = Path(__file__).parent / "static"
 GOC = Path(__file__).resolve().parent.parent
@@ -75,6 +76,8 @@ def _trang(req):
 # ---------- đăng nhập ----------
 class DangNhap(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
+        if request.url.path == "/api/tra":          # dùng API key, tự kiểm tra trong route
+            return await call_next(request)
         if not WEB_PASSWORD:
             return Response("Chưa đặt KHOMY_WEB_PASSWORD trong .env", status_code=500)
         h = request.headers.get("authorization", "")
@@ -448,7 +451,37 @@ async def tai_xu_ly(req):
                     headers={"Content-Disposition": f'attachment; filename="{ten_file}"'})
 
 
+# ---------- tra tracking (API key) ----------
+def _dung_key(req):
+    k = req.headers.get("x-api-key", "")
+    return bool(k) and any(secrets.compare_digest(k, x) for x in config.API_KEYS)
+
+
+async def tra(req):
+    """GET /api/tra?ma=A,B,C  hoặc  POST /api/tra {"ma": [...]}. Header X-API-Key."""
+    if not config.API_KEYS:
+        return _loi("Chưa đặt KHOMY_API_KEYS trong .env", 503)
+    if not _dung_key(req):
+        return _loi("Sai hoặc thiếu X-API-Key", 401)
+    if req.method == "POST":
+        try:
+            ds = (await req.json()).get("ma")
+        except Exception:
+            return _loi('Cần JSON dạng {"ma": [...]}')
+        if not isinstance(ds, list):
+            return _loi('Cần JSON dạng {"ma": [...]}')
+    else:
+        ds = [x for x in re.split(r"[,;\s]+", req.query_params.get("ma", "")) if x]
+    if not ds:
+        return _loi("Chưa có mã nào")
+    if len(ds) > tra_cuu.TOI_DA:
+        return _loi(f"Tối đa {tra_cuu.TOI_DA} mã mỗi lần (đang gửi {len(ds)})")
+    with _ket_noi() as conn:
+        return _json(tra_cuu.tra(conn, ds))
+
+
 routes = [
+    Route("/api/tra", tra, methods=["GET", "POST"]),
     Route("/", trang_chu),
     Route("/api/tong-quan", tong_quan),
     Route("/api/tong-quan/scan", tq_scan),
