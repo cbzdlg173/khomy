@@ -105,6 +105,27 @@ def _chi_muc_noname(rows):
     return nn
 
 
+def _tim_noname(x, bo):
+    """Mã vẫn "Không tìm thấy" -> tra đúng mã trong các tab noname (VN trước, rồi MY, …)."""
+    thay, da = [], set()
+    for k in xj.cac_khoa(x["ma"]):
+        for t in bo["noname"].get(k, ()):
+            if t[:3] not in da:
+                da.add(t[:3])
+                thay.append(t)
+    if not thay:
+        return
+    thay.sort(key=lambda t: (t[0], TAB_NONAME.index(t[1].strip().upper()), t[2]))
+    cho = [f"{ten} – tab {tab.strip()} dòng {dong}" for ten, tab, dong, _ in thay]
+    x["trang_thai"] = x["trang_thai"].replace("Không tìm thấy", "Ở noname – " + "; ".join(cho), 1)
+    x["loai"], x["nguon"] = "noname", thay[0][0]
+    g = lambda o, j: o[j] if j < len(o) else ""
+    x["dong"] = [{c: "" for c in COT} | {
+        "tracking": xj.hien_thi(g(o, 1)), "tracking_doi": xj.hien_thi(g(o, 2)) if xj.la_ma(g(o, 2)) else "",
+        "note": c, "ngay_ve_kho": g(o, 0).strip(), "kho": "Noname", "mau": "noname", "nguon": ten}
+        for (ten, _, _, o), c in zip(thay, cho)]
+
+
 # ---------------- trạng thái ----------------
 def _ngay(d):
     return d.strftime("%d/%m/%Y") if d else ""
