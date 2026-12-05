@@ -60,7 +60,9 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
 - **Tab kho** (1038, 16027, 4914, 5322+5339, 7939, GIANG): khối 3 cột = ngày về kho, tracking, tracking đổi. Ô tracking trống mà cột 3 có mã → lấy cột 3. Một tracking ở 2 tab kho → giữ 2 dòng.
 - **Tracking đổi** → thêm dòng ngay dưới, Note "Tracking đổi của …", cùng thông tin chuyến.
 - **REPACK1** (repack2 hiện không có người làm, cột để trống): `[giờ, mã, loại hàng]`.
-  - Gộp: dòng mã kiện ngắn (vd 10038, 9001) có loại hàng + các dòng ngay sau để trống loại hàng.
+  - Gộp: dòng mã 4–5 số (vd 9001, 10038, 12002) LUÔN mở kiện gộp mới, có hay không loại hàng (kho hay quên điền);
+    mã 3/6 số chỉ mở khi có loại hàng (mã 6 số là đuôi tracking, vd 385245). Con = các dòng ngay sau để trống
+    loại hàng, dừng ở dòng có loại hàng hoặc mã 4–5 số khác (chốt 05/12).
   - Tách: `<đuôi>-n` (vd 79477-1) sau dòng repack của tracking gốc; mỗi kiện một dòng.
     Số kiện = số mã `-n` trong REPACK (chốt 05/12). Kiện chưa có trong tab chuyến nào → dòng của tracking gốc,
     Note "Tách", Chuyến "Chưa xếp chuyến", track đóng chuyến = mã kiện, repack 1 = giờ repack kiện (vào bảng chưa đóng).

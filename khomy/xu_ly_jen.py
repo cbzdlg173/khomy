@@ -6,7 +6,9 @@
 Quy ước (đã chốt với người dùng 04/12/2026):
 - Tab kho: mỗi khối scan 3 cột cạnh nhau = [ngày về kho, tracking, tracking đổi].
 - Tab REPACK*: [giờ repack, mã, loại hàng].
-    * Gộp: dòng mã kiện ngắn (vd 10038) có loại hàng, ngay sau là các dòng tracking để trống loại hàng.
+    * Gộp: dòng mã 4–5 số (vd 9001, 10038, 12002) LUÔN mở kiện gộp mới, có hay không loại hàng; mã 3–6 số
+      khác chỉ mở khi có loại hàng. Con = các dòng ngay sau để trống loại hàng, dừng ở dòng có loại hàng
+      hoặc mã 4–5 số khác (sửa 05/12/2026; mã 6 số là đuôi tracking, vd 385245).
     * Tách: dòng "<đuôi tracking>-n" (vd 79477-1) ngay sau dòng repack của tracking gốc.
       Số kiện = số dòng "-n" trong REPACK; kiện chưa có trong tab chuyến nào -> dòng "Chưa xếp chuyến" của
       tracking gốc (Note "Tách", track đóng chuyến = mã kiện, repack 1 = giờ repack kiện đó).
@@ -34,7 +36,8 @@ _re_v = re.compile(r"V\d+", re.I)
 _re_wm_day_du = re.compile(r"([A-Z]\d{5})E\d{2,4}")
 _re_wm_ngan = re.compile(r"[A-Z]\d{5}")
 _re_manh = re.compile(r"([A-Z0-9]{4,10})-(\d{1,2})")
-_re_ma_gop = re.compile(r"\d{3,6}")
+_re_ma_gop = re.compile(r"\d{3,6}")         # mã 3–6 số có loại hàng: mở kiện gộp (luật cũ)
+_re_kien_gop = re.compile(r"\d{4,5}")       # mã kiện gộp thật (9001, 10038, 12002…): luôn mở kiện gộp, kể cả quên loại hàng
 _re_ghi_chu_cat = re.compile(r"KG|KIEN|CIGAR|PHONE|LAP|BAO\s*TH|BOX", re.I)
 _re_ngay = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?")
 
@@ -54,6 +57,18 @@ def doc_ngay(s):
 def hien_thi(s):
     """Chữ để hiển thị: bỏ ký tự ẩn của máy scan, bỏ khoảng trắng thừa."""
     return (s or "").replace("\x1d", "").strip()
+
+
+def _con_gop(rows, i):
+    """Mã con của kiện gộp mở ở rows[i]: các dòng sau trống loại hàng, dừng ở dòng có loại hàng hoặc ở mã
+    kiện gộp 4–5 số khác (kho có khi quên điền loại hàng ở dòng kiện gộp, vd 12002 sau 12001).
+    Mã 6 số trong REPACK là đuôi tracking (vd 385245, 662209), không phải kiện gộp."""
+    con = []
+    for o in rows[i + 1:]:
+        if (o[2].strip() if len(o) > 2 else "") or _re_kien_gop.fullmatch(chuan(o[1])):
+            break
+        con.append(o[1].strip())
+    return con
 
 
 def chuan(s):
@@ -283,13 +298,11 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None, noname_tat_ca=()):
             k = chuan(ma)
             gio_repack_ma.setdefault(k, gio)
             # gộp
-            if loai and _re_ma_gop.fullmatch(k) and i + 1 < len(rows) and not (rows[i + 1][2].strip() if len(rows[i + 1]) > 2 else ""):
-                con, j = [], i + 1
-                while j < len(rows) and not (rows[j][2].strip() if len(rows[j]) > 2 else ""):
-                    con.append(rows[j][1].strip())
-                    j += 1
-                gop[k] = con
-                continue
+            if _re_kien_gop.fullmatch(k) or (loai and _re_ma_gop.fullmatch(k)):
+                con = _con_gop(rows, i)
+                if con:
+                    gop[k] = con
+                    continue
             # tách
             m = _re_manh.fullmatch(k)
             if m:
