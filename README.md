@@ -224,7 +224,7 @@ Các trang:
     - Ngày sau hôm nay + 1 (gõ nhầm năm) bị bỏ. Kết quả tách được nhớ trong web, chỉ tính lại khi dữ liệu nguồn đổi.
   - Bảng *Tracking chưa đóng chuyến* (từ `ket_qua`, chuyến = "Chưa xếp chuyến", bỏ dòng "Tracking đổi của…"):
     Tracking | Tracking đổi | NgayVeKho | Kho | Số ngày tồn | Note | repack 1 | Nguồn, tồn lâu nhất lên đầu, Tải Excel.
-    Hana chỉ tính phần đã gửi sang Jen; đóng chuyến riêng của Hana (tab H1–H9) chỉ có trong API /api/tra.
+    Hana chỉ tính phần đã gửi sang Jen; đóng chuyến riêng của Hana (tab chuyến H*, Drop…) chỉ có trong API /api/tra.
 - **Tìm mã**: tìm một mã trong tất cả file, cả những dòng kho đã xóa.
 - **Dữ liệu**: xem nguyên văn từng tab, có lọc và phân trang.
 - **Dòng đã xóa**: lọc theo nguồn, chỉ mã mất hẳn, tìm mã.
@@ -242,9 +242,11 @@ Các trang:
   Tra lần lượt:
   1. `ket_qua` của mọi file Jen, cả file đã lưu trữ; có ở nhiều file thì lấy file mới nhất, các file còn lại
      ghi ở `cung_co_o`.
-  2. Tab chuyến riêng của Hana (H1, H2… vd "H8 30/11/26 - 518.2") → "Đã lên chuyến Hana H8 (30/11/26)".
+  2. Tab chuyến riêng của Hana = tab có hàng tiêu đề "Ngày đóng chuyến | Trackings | Loại Hàng | Số Kg …" (không dựa
+     vào tên tab) → "Đã lên chuyến Hana H8 (30/11/26)" (tên dạng H8 …) hoặc "Đã lên chuyến Hana Drop 29/10 180.15 V60".
+     Mã đã có chuyến Jen trong ket_qua thì vẫn lấy chuyến Jen.
   3. Tab SCAN của Hana → "Đang ở kho Hana (scan 24/09), chưa đóng chuyến".
-  4. Dòng kho đã xóa: xóa khỏi tab H* vẫn báo đã lên chuyến Hana; còn lại "Không tìm thấy (kho đã xóa khỏi tab …)".
+  4. Dòng kho đã xóa: xóa khỏi tab chuyến Hana vẫn báo đã lên chuyến Hana; còn lại "Không tìm thấy (kho đã xóa khỏi tab …)".
 - Mỗi mã trả `trang_thai`, `loai` (da_dong / tach / chua_xep / hana / khong_scan / khong_thay), `nguon`, `dong`
   (các dòng ket_qua). POST trả đúng thứ tự mã gửi lên, kể cả ô trống.
 - Chỉ mục khớp nhớ trong web, dựng lại khi `ket_qua_tong.luc` hoặc dữ liệu Hana đổi.

@@ -4,10 +4,12 @@ Khớp đúng quy luật bước 2 (xu_ly_jen._tao_bo_khop): bỏ ký tự ẩn,
 Nguồn tra, theo thứ tự:
   1. ket_qua của mọi file Jen (cả file đã lưu trữ); khớp ở nhiều file thì lấy file mới nhất (them_luc).
      Mỗi dòng được tra theo cột tracking và track_dong (dòng "Không scan", mã kiện gộp, mảnh tách).
-  2. Tab chuyến riêng của Hana (H1, H2… "H8 30/11/26 - 518.2") -> "Đã lên chuyến Hana H8 (30/11/26)".
+  2. Tab chuyến riêng của Hana = tab có hàng tiêu đề "Ngày đóng chuyến | Trackings …" (không dựa vào tên tab;
+     vd H8 30/11/26 - 518.2, ĐÓNG CHUYẾN 01, Drop 29/10 180.15 V60) -> "Đã lên chuyến Hana H8 (30/11/26)" /
+     "Đã lên chuyến Hana Drop 29/10 180.15 V60".
      Cũng dùng khi ket_qua chỉ báo "Chưa xếp chuyến".
   3. Tab SCAN thô của file Hana đang bật (hàng ở Hana chưa lên chuyến nào).
-  4. dong_da_xoa: dòng bị xóa khỏi tab H* -> vẫn báo đã lên chuyến Hana; khác thì ghi chú "kho đã xóa khỏi tab …".
+  4. dong_da_xoa: dòng bị xóa khỏi tab chuyến Hana -> vẫn báo đã lên chuyến Hana; khác thì ghi chú "kho đã xóa khỏi tab …".
 Chỉ mục giữ trong bộ nhớ, dựng lại khi ket_qua_tong / dữ liệu thô Hana đổi.
 """
 import datetime as dt
@@ -42,27 +44,36 @@ class _H:
 
 
 class _HH:
-    """Một dòng trong tab chuyến Hana (H1, H2…): [ngày đóng, tracking, loại hàng, kg, tracking phụ, ghi chú]."""
-    __slots__ = ("id", "tracking", "doi", "khoa", "khoa_doi", "ngay_dt", "chuyen", "ngay_tab", "tab",
-                 "ngay_dong", "thung")
+    """Một dòng trong tab chuyến Hana: [ngày đóng, tracking, loại hàng, kg, tracking phụ, ghi chú]."""
+    __slots__ = ("id", "tracking", "doi", "khoa", "khoa_doi", "ngay_dt", "tab", "ngay_dong", "thung")
 
     def __init__(self, i, tab, o, thung):
         g = lambda j: o[j] if j < len(o) else ""
-        m = _re_tab_h.match(tab)
         self.id, self.tab, self.thung = i, tab.strip(), thung
-        self.chuyen, self.ngay_tab = m.group(1).upper(), m.group(2) or ""
         self.tracking, self.doi = xj.hien_thi(g(1)), xj.hien_thi(g(4)) if xj.la_ma(g(4)) else ""
         self.khoa, self.khoa_doi = xj.cac_khoa(g(1)), xj.cac_khoa(self.doi)
         self.ngay_dong, self.ngay_dt = xj.hien_thi(g(0)), None
 
 
+def la_tab_chuyen_hana(rows):
+    """Tab chuyến Hana: trong vài dòng đầu có hàng tiêu đề "Ngày đóng chuyến | Trackings | Loại Hàng | Số Kg …".
+    Ô "Ngày đóng chuyến" có khi bị gõ đè (tab H4 ghi "6") -> chấp nhận nếu có "Loại hàng | Số Kg"."""
+    for o in rows[:5]:
+        c = [" ".join((o[j] if j < len(o) else "").lower().split()) for j in range(4)]
+        if c[1].startswith("tracking") and (c[0].startswith("ngày đóng chuyến")
+                                            or (c[2].startswith("loại hàng") and c[3].startswith("số kg"))):
+            return True
+    return False
+
+
 def _chuyen_hana(tabs):
-    """tabs: {"<file> | <tab>": rows} của file Hana -> các dòng hàng trong tab H*."""
-    ra = []
+    """tabs: {"<file> | <tab>": rows} của file Hana -> (các dòng hàng trong tab chuyến, tên các tab chuyến)."""
+    ra, ten_tab = [], set()
     for ten, rows in tabs.items():
         tab = ten.split(" | ", 1)[1]
-        if not _re_tab_h.match(tab):
+        if not la_tab_chuyen_hana(rows):
             continue
+        ten_tab.add(tab.strip())
         thung = ""
         for o in rows:
             trk = o[1] if len(o) > 1 else ""
@@ -71,11 +82,16 @@ def _chuyen_hana(tabs):
                 thung = m.group(1)
             elif xj.la_ma(trk) and not xj.la_ghi_chu_cat(trk):
                 ra.append(_HH(len(ra), tab, o, thung))
-    return ra
+    return ra, ten_tab
 
 
-def _ten_chuyen_hana(chuyen, ngay_tab):
-    return f"Hana {chuyen}" + (f" ({ngay_tab})" if ngay_tab else "")
+def _ten_chuyen_hana(tab):
+    """"H8 30/11/26 - 518.2" -> "Hana H8 (30/11/26)"; tên khác giữ nguyên: "Hana Drop 29/10 180.15 V60"."""
+    tab = tab.strip()
+    m = _re_tab_h.fullmatch(tab.split(" - ")[0].strip())
+    if m:
+        return f"Hana {m.group(1).upper()}" + (f" ({m.group(2)})" if m.group(2) else "")
+    return f"Hana {tab}"
 
 
 _bo = {"phien_ban": None}
@@ -106,12 +122,13 @@ def _dung(conn):
     hang = [_H(i, r) for i, r in enumerate(dong)]
     tabs_hana = xu_ly._hana(conn)
     hana = xj.doc_hana(tabs_hana, 0)
-    ch = _chuyen_hana(tabs_hana)
+    ch, tab_ch = _chuyen_hana(tabs_hana)
     _bo.update(phien_ban=pb, dong=dong, khop=xj._tao_bo_khop(hang),
                hana=hana, khop_hana=xj._tao_bo_khop(hana), khop_ch=xj._tao_bo_khop(ch),
+               tab_ch=tab_ch, tab_hana={t.split(" | ", 1)[1].strip() for t in tabs_hana},
                cap_nhat_luc=pb[0])
-    log.info("Dựng chỉ mục tra: %d dòng ket_qua, %d mã Hana, %d dòng chuyến Hana | %.1fs",
-             len(dong), len(hana), len(ch), time.time() - t0)
+    log.info("Dựng chỉ mục tra: %d dòng ket_qua, %d mã Hana, %d dòng chuyến Hana (%d tab) | %.1fs",
+             len(dong), len(hana), len(ch), len(tab_ch), time.time() - t0)
     return _bo
 
 
@@ -216,43 +233,51 @@ def tra(conn, ds_ma, hom_nay=None):
         nho[ma] = x
         kq.append(x)
     if can_xoa:
-        _ghi_chu_da_xoa(conn, can_xoa)
+        _ghi_chu_da_xoa(conn, can_xoa, bo)
     return {"cap_nhat_luc": bo["cap_nhat_luc"], "so_ma": len(kq), "ket_qua": kq}
 
 
 def _len_chuyen_hana(x, ds, h_scan):
     """ds: các dòng _HH khớp mã (tab H*). h_scan: hàng trong tab SCAN Hana nếu có (lấy ngày về kho)."""
-    x["trang_thai"] = "Đã lên chuyến " + ", ".join(_duy_nhat(_ten_chuyen_hana(h.chuyen, h.ngay_tab) for h in ds))
-    x["loai"], x["nguon"] = "da_dong", "Kho Hana (chuyến H)"
+    x["trang_thai"] = "Đã lên chuyến " + ", ".join(_duy_nhat(_ten_chuyen_hana(h.tab) for h in ds))
+    x["loai"], x["nguon"] = "da_dong", "Kho Hana (chuyến)"
     x["dong"] = [{c: "" for c in COT} | {
         "tracking": h.tracking, "note": "Chuyến Hana", "ngay_ve_kho": h_scan.ngay if h_scan else "",
         "tracking_doi": h.doi, "kho": "Hana", "chuyen": h.tab, "ngay_dong": h.ngay_dong, "thung": h.thung,
-        "mau": "xanh", "nguon": "Kho Hana (chuyến H)"} for h in ds]
+        "mau": "xanh", "nguon": "Kho Hana (chuyến)"} for h in ds]
 
 
-def _ghi_chu_da_xoa(conn, ds):
+def _la_dong_chuyen_hana(bo, tab, o):
+    """Dòng đã xóa thuộc tab chuyến Hana? Tab còn trong file: theo hàng tiêu đề (bo["tab_ch"]).
+    Tab đã đổi tên / xóa (không còn tiêu đề để xem): dòng có dạng [ngày đóng, tracking, …] và tab không phải SCAN."""
+    tab = tab.strip()
+    if tab in bo["tab_hana"]:
+        return tab in bo["tab_ch"]
+    return "SCAN" not in tab.upper() and len(o) > 1 and xj.la_ma(o[1]) and (not o[0].strip() or bool(xj.doc_ngay(o[0])))
+
+
+def _ghi_chu_da_xoa(conn, ds, bo):
     """Mã không tìm thấy / đang ở Hana mà từng có trong dong_da_xoa:
-    - dòng bị xóa khỏi tab H* (chuyến Hana) -> "Đã lên chuyến Hana H8 (kho đã xóa dòng ngày …)";
+    - dòng bị xóa khỏi tab chuyến Hana -> "Đã lên chuyến Hana H8 (30/11/26) (kho đã xóa dòng ngày …)";
     - còn lại -> thêm "(kho đã xóa khỏi tab X ngày …)" (chỉ cho mã không tìm thấy)."""
     khoa = {}
     for x in ds:
         for k in xj.cac_khoa(x["ma"]) | {xj.hien_thi(x["ma"]).upper()}:
             khoa.setdefault(k, []).append(x)
     with conn.cursor() as cur:
-        cur.execute("""SELECT x.nguon_ten, x.tab, x.ma, x.xoa_luc, n.kieu FROM dong_da_xoa x
+        cur.execute("""SELECT x.nguon_ten, x.tab, x.ma, x.xoa_luc, n.kieu, x.o FROM dong_da_xoa x
                        LEFT JOIN nguon n ON n.id = x.nguon_id
-                       WHERE x.ma && %s::text[]
-                       ORDER BY (n.kieu = 'HANA' AND x.tab ~* '^[[:space:]]*H[0-9]+') DESC NULLS LAST, x.xoa_luc DESC""",
-                    (list(khoa),))
-        for nguon_ten, tab, ma, xoa_luc, kieu in cur.fetchall():
+                       WHERE x.ma && %s::text[] ORDER BY x.xoa_luc DESC""", (list(khoa),))
+        ds_xoa = [(*r[:4], r[4] == "HANA" and _la_dong_chuyen_hana(bo, r[1], r[5])) for r in cur.fetchall()]
+        ds_xoa.sort(key=lambda r: not r[4])          # dòng chuyến Hana trước (sort giữ thứ tự xoa_luc mới trước)
+        for nguon_ten, tab, ma, xoa_luc, mh in ds_xoa:
             ngay = f"{xoa_luc.astimezone(VN):%d/%m/%Y}"
-            mh = _re_tab_h.match(tab) if kieu == "HANA" else None
             for m in ma:
                 for x in khoa.get(m, ()):
                     if "đã xóa" in x["trang_thai"]:
                         continue
                     if mh:
-                        x["trang_thai"] = (f"Đã lên chuyến {_ten_chuyen_hana(mh.group(1).upper(), mh.group(2))}"
+                        x["trang_thai"] = (f"Đã lên chuyến {_ten_chuyen_hana(tab)}"
                                            f" (kho đã xóa dòng ngày {ngay})")
                         x["loai"] = "da_dong"
                         for r in x["dong"]:
