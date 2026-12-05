@@ -119,7 +119,7 @@ def chua_dong(conn, hom_nay=None):
         cur.execute("""SELECT k.tracking, k.tracking_doi, k.track_dong, k.ngay_ve_kho, k.ve_kho_ngay, k.kho,
                               CASE WHEN k.kho = %s THEN k.dong_ngay ELSE k.ve_kho_ngay END AS tu_ngay,
                               CASE WHEN k.kho = %s THEN k.ngay_dong ELSE '' END AS giao,
-                              k.note, k.repack1, k.cach_khop, n.ten AS nguon, n.kieu
+                              k.note, k.repack1, k.cach_khop, k.nguon_id, n.ten AS nguon, n.kieu
                        FROM ket_qua k JOIN nguon n ON n.id = k.nguon_id
                        WHERE n.bat AND n.kieu IN ('JEN', 'HANA')
                          AND (k.chuyen = 'Chưa xếp chuyến' OR k.kho = %s)
@@ -127,7 +127,13 @@ def chua_dong(conn, hom_nay=None):
                        ORDER BY n.kieu <> 'JEN', k.nguon_id, k.stt""", (KHO_GIAO_JEN, KHO_GIAO_JEN, KHO_GIAO_JEN))
         cols = [c.name for c in cur.description]
         ds = [dict(zip(cols, r)) for r in cur.fetchall()]
+        cur.execute("""SELECT nguon_id, tracking, track_dong, chuyen, note FROM ket_qua
+                       WHERE cach_khop = 'tach' AND note NOT LIKE 'Tracking đổi của%%' ORDER BY nguon_id, stt""")
+        nhom_tach = {}
+        for nid, t, td, ch, note in cur.fetchall():
+            nhom_tach.setdefault((nid, chuan(t)), []).append({"tracking": t, "track_dong": td, "chuyen": ch, "note": note})
     vn = ve_vn.chi_muc(conn)
+    kv_nhom = {}
     hom_nay = hom_nay or dt.datetime.now(VN).date()
     for r in ds:
         tu = r.pop("tu_ngay")
@@ -139,9 +145,14 @@ def chua_dong(conn, hom_nay=None):
     ds.sort(key=lambda r: (r["_tu"] is None, r["_tu"] or hom_nay))  # sort ổn định: giữ thứ tự nguồn/stt
     chua, da = [], []
     for r in ds:
-        # kiện tách: xét cả mã kiện (track_dong) – kiện đã về VN thì không còn là chưa xếp
-        v = ve_vn.tim(vn, r["tracking"], r["tracking_doi"],
-                      r["track_dong"] if (r["cach_khop"] == "tach" or not r["tracking"]) else "")
+        if r["cach_khop"] == "tach" and r["tracking"]:
+            # kiện tách: theo từng kiện (mã kiện trong file VN, hoặc mã gốc trong file VN lấp 1 kiện thiếu – ve_vn.kien_tach)
+            g = (r["nguon_id"], chuan(r["tracking"]))
+            if g not in kv_nhom:
+                kv_nhom[g] = ve_vn.kien_tach(nhom_tach.get(g, []), vn)
+            v = kv_nhom[g].get(chuan(r["track_dong"]))
+        else:
+            v = ve_vn.tim(vn, r["tracking"], r["tracking_doi"], "" if r["tracking"] else r["track_dong"])
         if v:
             da.append(r | {"ngay_ve_vn": f"{v[0]:%d/%m/%Y}" if v[0] else "", "chuyen_vn": v[1]})
         else:

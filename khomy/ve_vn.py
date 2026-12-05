@@ -93,3 +93,33 @@ def note(v):
     """(ngày, chuyến) -> 'về VN 26/11/2026 – V65+H6'."""
     d, c = v[:2]
     return "về VN" + (f" {d:%d/%m/%Y}" if d else "") + (f" – {c}" if c else "")
+
+
+def kien_tach(rows, khoa):
+    """rows: mọi dòng kiện tách (cach_khop 'tach', bỏ "Tracking đổi của…") của MỘT mã gốc (cùng file).
+    Trả {mã kiện chuẩn: (ngày, chuyến, mã VN, nhãn_gốc)}:
+    - kiện có mã kiện trong file Hàng về VN -> lượt về đó (nhãn_gốc False);
+    - file VN có chính mã gốc: kiện đã lấp bằng nhãn gốc ở tab chuyến (Note NHAN_GOC) lấy lượt về của mã gốc;
+      chưa có kiện nào lấp -> mã gốc = 1 kiện: lấp kiện thiếu số nhỏ nhất (mọi dòng "Chưa xếp chuyến",
+      chưa có lượt về VN) (nhãn_gốc True)."""
+    ra = {}
+    for r in rows:
+        v = tim(khoa, r["track_dong"])
+        if v:
+            ra[xj.chuan(r["track_dong"])] = (*v, False)
+    g = tim(khoa, rows[0]["tracking"]) if rows else None
+    if not g:
+        return ra
+    lap = [r for r in rows if r["note"] == xj.NHAN_GOC]
+    if lap:
+        for r in lap:
+            ra.setdefault(xj.chuan(r["track_dong"]), (*g, True))
+        return ra
+    theo = {}
+    for r in rows:
+        theo.setdefault(xj.chuan(r["track_dong"]), []).append(r)
+    so = lambda k: int(m.group(2)) if (m := xj._re_manh.fullmatch(k)) else 999
+    thieu = sorted((k for k, ds in theo.items() if k not in ra and all(r["chuyen"] == xj.CHUA_XEP for r in ds)), key=so)
+    if thieu:
+        ra[thieu[0]] = (*g, True)
+    return ra

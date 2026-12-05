@@ -29,6 +29,7 @@ COT = ["tracking", "note", "ngay_ve_kho", "tracking_doi", "kho", "chuyen", "ngay
 CHUA_XEP = "Chưa xếp chuyến"
 KHONG_SCAN = "Không scan"
 TACH_KHONG_GOC = "Tách, không có tracking gốc trong kho"
+NHAN_GOC = "Tách, đi bằng nhãn tracking gốc"     # kiện thiếu lấp bằng dòng mã gốc trên tab chuyến
 KHO_7939_JEN = "7939 · Giao Tri"      # hàng file 7939 (kho Hana) lên chuyến Jen mà kho Jen không scan
 NOTE_7939_JEN = "7939 chuyển sang"
 
@@ -374,21 +375,35 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None, noname_tat_ca=()):
     # Kiện tách có trong REPACK mà chưa có trong tab chuyến nào -> một dòng "Chưa xếp chuyến" của tracking gốc
     # (số kiện tách = số dòng "-n" trong REPACK, không phải số kiện đã lên chuyến).
     # Không thấy tracking gốc ở đâu -> dòng riêng không tracking, Note "Tách, không có tracking gốc trong kho".
-    manh_chua_xep, manh_khong_goc, mo_coi = 0, [], []
+    # Mã gốc của kiện tách có trên tab chuyến (dòng khớp thường) = kho để nguyên nhãn gốc cho 1 kiện:
+    # lấp vào kiện thiếu số nhỏ nhất (chuyến/thùng/ngày đóng theo dòng mã gốc), Note NHAN_GOC (chốt 05/12/2026).
+    manh_chua_xep, manh_khong_goc, mo_coi, lap_nhan_goc = 0, [], [], []
+    thieu = {}                                  # h.id -> (h, [(số kiện, giờ repack, mã kiện)])
     for k, (goc, gio_rp, ma) in manh.items():
         if k in manh_da_len:
             continue
         khop = tim_goc(goc or _re_manh.fullmatch(k).group(1), doc_ngay(gio_rp))
-        manh_chua_xep += 1
         if not khop:
+            manh_chua_xep += 1
             manh_khong_goc.append(ma)
             mo_coi.append({"tracking": "", "note": TACH_KHONG_GOC, "ngay_ve_kho": "", "tracking_doi": "", "kho": "",
                            "chuyen": CHUA_XEP, "ngay_dong": "", "track_dong": hien_thi(ma), "repack1": gio_rp,
                            "repack2": "", "thung": "", "noname": "", "mau": "chua_xep", "cach_khop": "tach"})
             continue
-        e = {"chuyen": CHUA_XEP, "ngay_dong": "", "gio_tren": False, "track_dong": hien_thi(ma), "thung": ""}
         for h, _ in khop:
-            h.chuyen.append((e, "tach", gio_rp))
+            thieu.setdefault(h.id, (h, []))[1].append((int(_re_manh.fullmatch(k).group(2)), gio_rp, ma))
+    for h, ds in thieu.values():
+        goc_len = [x for x in h.chuyen if x[1] != "tach" and x[0]["chuyen"] != CHUA_XEP]
+        for _, gio_rp, ma in sorted(ds, key=lambda t: t[0]):
+            if goc_len:
+                x = goc_len.pop(0)
+                h.chuyen.remove(x)
+                h.chuyen.append((dict(x[0], track_dong=hien_thi(ma), note=NHAN_GOC), "tach", gio_rp))
+                lap_nhan_goc.append(f"{hien_thi(ma)} ← {x[0]['chuyen']} {x[0]['thung']}".strip())
+            else:
+                manh_chua_xep += 1
+                h.chuyen.append(({"chuyen": CHUA_XEP, "ngay_dong": "", "gio_tren": False, "track_dong": hien_thi(ma),
+                                  "thung": ""}, "tach", gio_rp))
 
     hang += [h for h in hana if h.chuyen]       # chỉ đưa hàng Hana đã lên chuyến Jen vào bảng
     hang += [h for h in goc_nn if h.chuyen]     # tracking gốc của kiện tách tìm thấy ở noname
@@ -417,7 +432,7 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None, noname_tat_ca=()):
                 mau.append("gio_tren")
             dong = {
                 "tracking": h.tracking,
-                "note": h.ghi_chu or {"tach": "Tách", "gop": "Gộp", "wm": "wm"}.get(cach, ""),
+                "note": h.ghi_chu or (e or {}).get("note") or {"tach": "Tách", "gop": "Gộp", "wm": "wm"}.get(cach, ""),
                 "ngay_ve_kho": h.ngay, "tracking_doi": h.doi, "kho": h.kho,
                 "chuyen": e["chuyen"] if e else CHUA_XEP, "ngay_dong": e["ngay_dong"] if e else "",
                 "track_dong": e["track_dong"] if e else "", "repack1": gio_rp or h.repack, "repack2": "",
@@ -442,5 +457,6 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None, noname_tat_ca=()):
         "hana": sum(1 for h in hana if h.chuyen),
         "nhom_gop": len(gop), "manh_tach": len(manh),
         "manh_chua_xep": manh_chua_xep, "manh_khong_goc": manh_khong_goc[:50],
+        "lap_nhan_goc": len(lap_nhan_goc), "lap_nhan_goc_ds": lap_nhan_goc[:50],
     }
     return ra, tk

@@ -89,7 +89,11 @@ def _dung(conn):
         if m and not r["note"].startswith(DOI):
             kien_goc.setdefault((r["nguon_id"], m.group(1)), set()).add(m.group(0))
     so_kien = {k: len(v) for k, v in kien_goc.items()}
-    _bo.update(phien_ban=pb, dong=dong, so_kien=so_kien, khop=xj._tao_bo_khop([_H(i, r) for i, r in enumerate(dong)]),
+    nhom_tach = {}          # (file, tracking gốc chuẩn) -> mọi dòng kiện tách (để xét kiện về VN / lấp nhãn gốc)
+    for r in dong:
+        if r["cach_khop"] == "tach" and not r["note"].startswith(DOI):
+            nhom_tach.setdefault((r["nguon_id"], xj.chuan(r["tracking"])), []).append(r)
+    _bo.update(phien_ban=pb, dong=dong, so_kien=so_kien, nhom_tach=nhom_tach, khop=xj._tao_bo_khop([_H(i, r) for i, r in enumerate(dong)]),
                dong_h=dong_h, khop_h=xj._tao_bo_khop([_H(i, r, True) for i, r in enumerate(dong_h)]),
                tab_ch=tab_ch, noname=noname, tab_hana={t.split(" | ", 1)[1].strip() for t in tabs_hana},
                cap_nhat_luc=pb[0])
@@ -201,7 +205,7 @@ def _kien(rows, ma, bo):
 
 
 def _dong_ra(r):
-    return {c: r[c] for c in COT} | {"nguon": r["nguon"], "ve_kho_ngay": r["ve_kho_ngay"]}
+    return {c: r[c] for c in COT} | {"nguon": r["nguon"], "ve_kho_ngay": r["ve_kho_ngay"], "_nid": r["nguon_id"]}
 
 
 def tra(conn, ds_ma, hom_nay=None):
@@ -256,17 +260,25 @@ def tra(conn, ds_ma, hom_nay=None):
             if x["loai"] == "khong_thay":
                 _tim_noname(x, bo)
     vn = ve_vn.chi_muc(conn)
+    kv_nhom = {}
     for x in nho.values():
         if xj.chuan(x["ma"]):
             # từng kiện tách: mã kiện (track_dong) có trong file Hàng về VN -> kiện đó đã về VN
+            # từng kiện tách: mã kiện có trong file Hàng về VN, hoặc kiện đi bằng nhãn tracking gốc (ve_vn.kien_tach)
             tach = [r for r in x["dong"] if r["cach_khop"] == "tach" and not r["note"].startswith(DOI)]
             for r in tach:
-                kv = ve_vn.tim(vn, r["track_dong"])
+                g = (r.get("_nid"), xj.chuan(r["tracking"]))
+                if g not in kv_nhom:
+                    kv_nhom[g] = ve_vn.kien_tach(bo["nhom_tach"].get(g, []), vn)
+                kv = kv_nhom[g].get(xj.chuan(r["track_dong"]))
                 if kv:
                     r["ve_vn"] = kv
-            v = ve_vn.tim(vn, x["ma"], *[m for r in x["dong"] for m in (r["tracking"], r["tracking_doi"])])
-            if not v and tach and all(r.get("ve_vn") for r in tach):      # mọi kiện đã về VN
-                v = max((r["ve_vn"] for r in tach), key=lambda t: t[0] or dt.date.min)
+            tat_ca = (max((r["ve_vn"] for r in tach), key=lambda t: t[0] or dt.date.min)
+                      if tach and all(r.get("ve_vn") for r in tach) else None)
+            if tach:            # mã gốc / mã kiện: theo từng kiện (mã gốc trong file VN chỉ tính là 1 kiện)
+                v = (ve_vn.tim(vn, x["ma"]) if x.get("_kien") else None) or tat_ca
+            else:
+                v = ve_vn.tim(vn, x["ma"], *[m for r in x["dong"] for m in (r["tracking"], r["tracking_doi"])])
             if v:
                 x["ve_vn"] = {"ngay": v[0], "chuyen": v[1], "ma": v[2]}
                 x["loai_kho"], x["loai"] = x["loai"], "ve_vn"
@@ -276,9 +288,10 @@ def tra(conn, ds_ma, hom_nay=None):
         x.pop("_them", None)
         x.pop("_kien", None)
         for r in x["dong"]:                    # kiện tách đã về VN: trả API dạng dict như x["ve_vn"]
+            r.pop("_nid", None)
             if isinstance(r.get("ve_vn"), tuple):
-                d, c, m = r["ve_vn"]
-                r["ve_vn"] = {"ngay": d, "chuyen": c, "ma": m}
+                d, c, m, nhan = r["ve_vn"]
+                r["ve_vn"] = {"ngay": d, "chuyen": c, "ma": m, "nhan_goc": nhan}
     return {"cap_nhat_luc": bo["cap_nhat_luc"], "so_ma": len(kq), "ket_qua": kq}
 
 
@@ -428,7 +441,11 @@ def hien_thi(x, hom_nay):
                     (f" – còn {len(chua)} kiện chưa xếp ({', '.join(chua)})" if chua else ""))
         for r in tach:                           # kiện kho chưa scan chuyến nhưng đã về VN
             if r["chuyen"] == xj.CHUA_XEP and r.get("ve_vn"):
-                note.append(f"{r['track_dong']} {ve_vn.note(r['ve_vn'])} (kho chưa scan chuyến)")
+                note.append(f"{r['track_dong']} {ve_vn.note(r['ve_vn'])} (kho chưa scan chuyến" +
+                            (", đi bằng nhãn tracking gốc)" if r["ve_vn"][3] else ")"))
+            elif r["note"] == xj.NHAN_GOC:
+                note.append(f"{r['track_dong']} đi bằng nhãn tracking gốc ({r['chuyen']}"
+                            + (f" thùng {r['thung']}" if r["thung"] else "") + ")")
         canh_bao = _scan_nham(tach)
         if canh_bao:
             note.append(canh_bao)
@@ -437,6 +454,8 @@ def hien_thi(x, hom_nay):
         if 0 < con < len(rows):
             note.append(f"{len(rows)} kiện – còn {con} kiện chưa xếp")
     for r in rows:
+        if kien and (r["note"] == xj.NHAN_GOC or (isinstance(r.get("ve_vn"), tuple) and r["ve_vn"][3])):
+            note.append("đi bằng nhãn tracking gốc")
         if r["cach_khop"] == "gop":
             note.append(f"gộp kiện {r['track_dong']}" if r["track_dong"] else "gộp")
         elif r["cach_khop"] == "wm":

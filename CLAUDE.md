@@ -70,6 +70,9 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
     Số kiện = số mã `-n` trong REPACK (chốt 05/12). Kiện chưa có trong tab chuyến nào → dòng của tracking gốc,
     Note "Tách", Chuyến "Chưa xếp chuyến", track đóng chuyến = mã kiện, repack 1 = giờ repack kiện (vào bảng chưa đóng).
     Tra: mã gốc → "tách 3 kiện – còn 1 kiện chưa xếp (662209-3)"; mã kiện → "kiện 3/3 của <gốc>".
+    Mã gốc có trên tab chuyến (kho để nguyên nhãn gốc cho 1 kiện) → lấp kiện thiếu số nhỏ nhất: chuyến/thùng/ngày đóng
+    theo dòng mã gốc, Note "Tách, đi bằng nhãn tracking gốc" (`NHAN_GOC`). Mã gốc có trong file Hàng về VN → cũng tính 1 kiện
+    (lấp kiện thiếu nhỏ nhất, hoặc cho kiện đã lấp nhãn gốc) – `ve_vn.kien_tach`, dùng cho Tra + danh sách chưa xếp (chốt 05/12).
     Tracking gốc tìm ở kho Jen → tab SCAN file 7939 → noname (`xu_ly.TAB_NONAME`), đuôi chỉ nhận khi duy nhất; thấy thì gắn
     mọi kiện vào gốc đó. Không thấy: kiện đã lên chuyến = "Không scan", kiện chưa lên = dòng riêng không tracking,
     Note "Tách, không có tracking gốc trong kho" (Tra: "kiện 3/5, không có tracking gốc trong kho"; vd 662210-3).
