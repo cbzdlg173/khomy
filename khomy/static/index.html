@@ -39,7 +39,7 @@
   .msg { padding:8px 10px; border-radius:6px; margin-top:8px; }
   .msg.ok { background:#dafbe1; } .msg.err { background:#ffebe9; }
   .hl { background:#fff3b0; }
-  tr.xanh td { background:#c9f7b5; } tr.chua_xep td { background:#ffe0bd; } tr.khong_scan td { background:#ffd1d1; } tr.hana td { background:#cfeaff; } tr.giao_jen td { background:#c8f2ec; }
+  tr.xanh td { background:#c9f7b5; } tr.chua_xep td { background:#ffe0bd; } tr.khong_scan td { background:#ffd1d1; } tr.hana td { background:#cfeaff; } tr.giao_jen td { background:#c8f2ec; } tr.duoi_vet td { background:#fff3a3; }
   td.gio_tren { background:#e4ccff !important; }
   .chip { cursor:pointer; padding:4px 10px; border-radius:14px; border:1px solid var(--bd); background:#fff; font-size:13px; }
   .chip.on { background:#111827; color:#fff; border-color:#111827; }
@@ -215,7 +215,7 @@ async function xuLy() {
   const ng = $('#ng'); if (sessionStorage.xlNguon && ds.some(n => n.id == sessionStorage.xlNguon)) ng.value = sessionStorage.xlNguon;
   const thamSo = p => `nguon_id=${ng.value}&loc=${loc}&kho=${encodeURIComponent($('#kho').value)}&chuyen=${encodeURIComponent($('#chuyen').value)}&q=${encodeURIComponent($('#q').value.trim())}&trang=${p}`;
   const NHAN = [['', 'Tất cả', 'tat_ca'], ['chua_xep', 'Chưa xếp chuyến', 'chua_xep'], ['khong_scan', 'Không scan', 'khong_scan'],
-                ['xanh', 'Khớp gián tiếp', 'xanh'], ['tach_gop', 'Tách / Gộp', 'tach_gop'], ['hana', '7939 chuyển sang', 'hana'], ['giao_jen', 'Đã giao Jen', 'giao_jen'], ['gio_tren', 'Ngày giờ lấy dòng trên', 'gio_tren']];
+                ['xanh', 'Khớp gián tiếp', 'xanh'], ['tach_gop', 'Tách / Gộp', 'tach_gop'], ['hana', '7939 chuyển sang', 'hana'], ['giao_jen', 'Đã giao Jen', 'giao_jen'], ['duoi_vet', 'Khớp đuôi vét (soát tay)', 'duoi_vet'], ['gio_tren', 'Ngày giờ lấy dòng trên', 'gio_tren']];
   const xem = async (p, napLoc) => {
     sessionStorage.xlNguon = ng.value; sessionStorage.xlLoc = loc;
     const d = await api('/api/xu-ly?' + thamSo(p));

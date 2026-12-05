@@ -79,6 +79,11 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
 - **Tab chuyến** = tab có dòng V1, V2… (mở thùng). Giữ nguyên tên tab (51, V58(59)…). Dòng trống giờ → lấy giờ dòng trên, tô tím ô Ngày đóng. Bỏ dòng ghi chú cắt chuyến ("37KIEN 579.7KG", "18.35KG CIGAR"…).
 - **Khớp:** đúng mã (cả dạng 420+ZIP; mã vạch FedEx 34 số bắt đầu 96/10/11/12/13 thêm khóa 12 số cuối, tra 12 số vẫn hiện mã 34 số ở Note – `cac_khoa`, dùng chung mọi nơi) → wm ngắn X76288 ↔ x76288E6952 (Note "wm") → đuôi số (mã ≤10 ký tự khớp đủ độ dài; mã dài phải trùng 10 số cuối; duy nhất, ngày về kho ≤ ngày đóng).
 - Không thấy trong kho Jen → tìm ở tab **SCAN** của file 7939 (Kho "7939 · Giao Tri", NgayVeKho = SCAN DAILY sớm nhất, Note "7939 chuyển sang <ngày Scan Giao Tri>", tô xanh dương). Tab kho "7939" của file Jen giữ tên "7939". Vẫn không thấy → "Không scan".
+- **Khớp đuôi vét** (`khomy/vet_duoi.py`, chốt 05/12/2026; chạy cuối cùng trong `xu_ly.chay`, riêng từng file Jen / 7939):
+  A = dòng "Không scan", B = hàng "Chưa xếp chuyến" (bỏ kiện tách, "Tracking đổi của", Kho "7939 → Jen"); n = 10→5,
+  đuôi n trùng + DUY NHẤT cả hai phía, ngày đóng ≥ ngày về kho − 1 ngày; ghép xong bỏ cả hai rồi xét n kế. Dòng B lấy
+  chuyến/ngày đóng/track đóng/thùng của A, Note "khớp đuôi N số", mau `duoi_vet` (vàng, lọc "Khớp đuôi vét" ở trang Xử lý).
+  Thống kê ở `ket_qua_tong.thong_ke.vet_duoi` / `vet_duoi_cap`.
 - Kho có mà chưa lên chuyến → Chuyến "Chưa xếp chuyến" (cam). noname = ngày (không giờ) ở tab VN.
 - **Thứ tự dòng:** theo NgayVeKho, "Không scan" cuối. Mỗi file Jen xử lý riêng (V46–V49 nhiều "Không scan" vì hàng scan trước 15/09 nằm ở file tháng trước).
 - **Mẫu chuẩn:** Google Sheet "mẫu" `1hsNMnega2Gn9asg9K1gft4IoqyY2bwfilALGsDjjBWw` (5 dòng lệch đã giải thích là lỗi mẫu).

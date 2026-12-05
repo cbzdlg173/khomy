@@ -9,7 +9,7 @@ import logging
 import sys
 import time
 
-from . import config, xu_ly_7939, xu_ly_jen
+from . import config, vet_duoi, xu_ly_7939, xu_ly_jen
 
 log = logging.getLogger("khomy.xu_ly")
 COT_DB = ["tracking", "note", "ngay_ve_kho", "tracking_doi", "kho", "chuyen", "ngay_dong",
@@ -104,6 +104,10 @@ def chay(conn):
                 if jen is None:
                     jen = _jen_rows(conn)
                 ra, tk = xu_ly_7939.xu_ly(_tabs(conn, nid), nn, jen)
+            v = vet_duoi.vet(ra)                # khớp đuôi vét: Không scan ↔ Chưa xếp, đuôi 10→5 duy nhất
+            tk.update(vet_duoi=v["theo_n"], vet_duoi_cap=v["cap"][:300], dong_ra=len(ra),
+                      chua_xep=sum(1 for r in ra if r["chuyen"] == xu_ly_jen.CHUA_XEP),
+                      khong_scan=sum(1 for r in ra if r["note"] == xu_ly_jen.KHONG_SCAN))
             _ghi(conn, nid, ten, ra, tk, t0)
         except Exception:
             conn.rollback()

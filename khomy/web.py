@@ -385,6 +385,7 @@ LOC_XL = {
     "tach_gop": "note IN ('Tách', 'Gộp')",
     "hana": "mau LIKE '%%hana%%'",
     "giao_jen": "mau LIKE '%%giao_jen%%'",
+    "duoi_vet": "mau LIKE '%%duoi_vet%%'",
 }
 
 
