@@ -7,6 +7,9 @@ Người dùng: Tran Dat (vận chuyển hàng Mỹ → VN). Trả lời tiếng
 **Quyền tự làm (từ 05/12/2026):** Claude tự commit, `git push origin dev`, ssh deploy staging và test – không cần hỏi.
 **Deploy prod** (`git push origin dev:main` + `deploy.sh prod`): Claude được tự làm KHI staging đã test đạt
 (chạy xử lý không lỗi, so sánh Tra cũ/mới chỉ khác đúng phần đang sửa). Có khác biệt ngoài dự kiến → dừng, hỏi người dùng.
+**Bắt buộc trước deploy prod:** gọi thật `/api/tra` trên staging qua HTTP (curl `http://127.0.0.1:8091/api/tra?ma=…` + POST, header
+X-API-Key) với vài mã thật, GỒM mã tách (vd 1z65a5644211823931, 23931-2, 662210-3), mã gộp (12001), mã về VN (876081505679);
+chỉ deploy khi trả 200. Sau deploy prod gọi lại trên 8092. (Bài học 05/12: gọi tra() trong Python không bắt lỗi JSON → prod 500.)
 **Không bao giờ đụng soibds** (thư mục, DB, service, cấu hình của soibds trên VPS).
 
 ## Hệ thống
