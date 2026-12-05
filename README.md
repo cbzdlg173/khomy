@@ -18,6 +18,7 @@ khomy/
   khomy/lich_su.py     so lần trước/lần này: giữ 'thấy lần đầu', tìm dòng kho đã xóa
   khomy/xu_ly_jen.py   bước 2: xử lý file kiểu Jen (kho/repack/chuyến) thành bảng theo dõi
   khomy/xu_ly.py       chạy bước 2 cho mọi file Jen, ghi bảng ket_qua: python -m khomy.xu_ly
+  khomy/tong_quan.py   bước 3: tách dòng scan theo ngày của từng nguồn (đọc thẳng raw_dong) cho trang Tổng quan
   khomy/web.py         giao diện web: python -m khomy.web
   khomy/static/        trang giao diện
   sql/001_schema.sql   tạo bảng + 4 nguồn (chạy lại nhiều lần không sao)
@@ -207,7 +208,21 @@ Cổng lấy từ `KHOMY_WEB_PORT` trong `.env` (prod 8092, staging 8091). Cách
 
 Các trang:
 - **Xử lý**: bảng theo dõi từng tracking (bước 2), lọc chưa xếp chuyến / không scan…, tải Excel.
-- **Tổng quan**: mỗi nguồn bao nhiêu dòng, đọc lúc nào, nội dung đổi lúc nào, lỗi lần gần nhất, nút *Chạy ngay*.
+- **Tổng quan** (bước 3):
+  - Đầu trang 1 dòng "Đọc lúc 11:00 05/12 – không lỗi" (có lỗi thì chữ đỏ, bấm xem) + nút *Chạy ngay*.
+  - Mỗi nguồn đang bật một thẻ: "Dữ liệu mới nhất: <ngày> – N tracking" và "ngày trước đó". Ngày lấy theo
+    cột ngày scan trong sheet (không theo giờ VPS đọc); "ngày trước đó" = ngày gần nhất trước đó có dữ liệu;
+    N = số mã khác nhau. Nút ‹ › xem ngày khác. Bấm thẻ mở bảng *Ngày scan | Tracking | Tracking phụ | Sheet*
+    (đủ mọi dòng, sắp theo giờ scan; ngày không có giờ thì hiện đúng như sheet), có Tải Excel.
+    - Kho Hana: mọi tab có chữ SCAN, khối 4 cột [ngày giờ, tracking, tracking phụ, ghi chú]; mã ở cả
+      SCAN DAILY và Scan Giao Tri ra 2 dòng.
+    - Jen (VMC…): tab kho (không REPACK, không tab chuyến), khối 3 cột; Tracking phụ = tracking đổi.
+    - NONAME: tab VN, cột ngày + tracking + mã thứ 2.
+    - Hàng về VN: thẻ đơn giản (số dòng, giờ đọc).
+    - Ngày sau hôm nay + 1 (gõ nhầm năm) bị bỏ. Kết quả tách được nhớ trong web, chỉ tính lại khi dữ liệu nguồn đổi.
+  - Bảng *Tracking chưa đóng chuyến* (từ `ket_qua`, chuyến = "Chưa xếp chuyến", bỏ dòng "Tracking đổi của…"):
+    Tracking | Tracking đổi | NgayVeKho | Kho | Số ngày tồn | Note | repack 1 | Nguồn, tồn lâu nhất lên đầu, Tải Excel.
+    Hana chỉ tính phần đã gửi sang Jen; đóng chuyến riêng của Hana (tab H1–H9) chưa xử lý.
 - **Tìm mã**: tìm một mã trong tất cả file, cả những dòng kho đã xóa.
 - **Dữ liệu**: xem nguyên văn từng tab, có lọc và phân trang.
 - **Dòng đã xóa**: lọc theo nguồn, chỉ mã mất hẳn, tìm mã.

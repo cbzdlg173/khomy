@@ -64,3 +64,11 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
 - **Thứ tự dòng:** theo NgayVeKho, "Không scan" cuối. Mỗi file Jen xử lý riêng (V46–V49 nhiều "Không scan" vì hàng scan trước 15/09 nằm ở file tháng trước).
 - **Mẫu chuẩn:** Google Sheet "mẫu" `1hsNMnega2Gn9asg9K1gft4IoqyY2bwfilALGsDjjBWw` (5 dòng lệch đã giải thích là lỗi mẫu).
 - Lần chạy 04/12: 8.304 dòng, chưa xếp 231, không scan 1.386, Hana 124 mã.
+
+## Bước 3 – Tổng quan (`khomy/tong_quan.py`, chốt 05/12/2026)
+
+- Đọc thẳng `raw_dong` của nguồn đang bật (không bảng mới), nhớ tạm trong web theo `raw_tab` (max cap_nhat_luc, số tab, số dòng).
+- Thẻ mỗi nguồn: ngày mới nhất = ngày scan lớn nhất trong sheet; "ngày trước đó" = ngày có dữ liệu liền trước; N tracking = số mã khác nhau; bảng hiện đủ dòng (mã trùng 2 sheet vẫn 2 dòng). Ngày > hôm nay+1 bỏ qua.
+- Hana: tab có SCAN, khối 4 cột. Jen: tab kho, khối 3 cột (tracking phụ = tracking đổi). NONAME: tab VN. Hàng về VN: thẻ đơn giản.
+- Bảng chưa đóng chuyến: `ket_qua` chuyến "Chưa xếp chuyến", bỏ "Tracking đổi của…", có cột Nguồn, tồn lâu nhất lên đầu.
+- API: `/api/tong-quan`, `/api/tong-quan/scan?nguon_id=&ngay=YYYY-MM-DD[&tai=1]`, `/api/tong-quan/chua-dong[?tai=1]`.

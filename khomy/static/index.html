@@ -114,32 +114,70 @@ let NGUON = [];
 async function taiNguon() { NGUON = await api('/api/nguon'); return NGUON; }
 
 /* ---------- Tổng quan ---------- */
+const ngayVN = iso => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
 async function tongQuan() {
   const d = await api('/api/tong-quan');
   const lc = d.lan_chay;
-  const ttLan = !lc ? '<span class="mu">chưa chạy lần nào</span>' :
-    `${tg(lc.bat_dau)} <span class="mu">(${truoc(lc.bat_dau)})</span> · <span class="${lc.trang_thai === 'xong' ? 'ok' : lc.trang_thai === 'lỗi' ? 'err' : 'warn'}">${esc(lc.trang_thai)}</span> <span class="mu">${esc(lc.ghi_chu || '')}</span>`;
+  const gio = s => new Date(s).toLocaleString('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'}).replace(',', '');
+  let dau = !lc ? '<span class="mu">Chưa đọc lần nào</span>'
+    : lc.trang_thai === 'đang chạy' ? `Đang đọc (bắt đầu ${gio(lc.bat_dau)})…`
+    : d.loi.length || lc.trang_thai === 'lỗi' ? `<a href="#" id="xemLoi" class="err">Đọc lúc ${gio(lc.bat_dau)} – ${d.loi.length || 'có'} lỗi (bấm xem)</a>`
+    : `Đọc lúc ${gio(lc.bat_dau)} – <span class="ok">không lỗi</span>`;
   main.innerHTML = `
-  <div class="card"><div class="bar" style="justify-content:space-between;margin:0">
-    <div><b>Lần đọc gần nhất:</b> ${ttLan}<div class="mu">Tự đọc lúc 9:00 và 11:00 mỗi ngày.</div></div>
-    <button class="pri" id="chay">Chạy ngay</button></div>
-    ${d.loi.length ? `<div class="msg err">${d.loi.map(x => `<b>${esc(x.ten)}</b>: ${esc(x.ket_qua)}`).join('<br>')}</div>` : ''}
-  </div>
-  <div class="grid">${d.nguon.filter(n => n.bat).map(n => `
-    <div class="card stat">
-      <div class="mu">${esc(n.kieu)} · ${esc(TK[n.tai_khoan] || n.tai_khoan)}</div>
-      <h2 style="margin:2px 0 8px">${esc(n.ten)}</h2>
-      <b>${so(n.so_dong)}</b><span class="mu">dòng · ${n.so_tab} tab</span>
-      <div style="margin-top:8px">Đọc lúc: ${tg(n.doc_luc)}</div>
-      <div>Nội dung đổi: ${tg(n.noi_dung_doi_luc)} <span class="mu">${truoc(n.noi_dung_doi_luc)}</span></div>
-      <div>Bị xóa 7 ngày qua: <a href="#da-xoa" onclick="sessionStorage.xoaNguon='${n.id}'">${so(n.xoa_7_ngay)} dòng</a></div>
-    </div>`).join('')}</div>
-  ${d.nguon.some(n => !n.bat) ? `<div class="card"><h2>Nguồn đã tắt / lưu trữ</h2><div class="mu">${d.nguon.filter(n => !n.bat).map(n => `${esc(n.ten)} (${so(n.so_dong)} dòng)`).join(' · ')}</div></div>` : ''}`;
+  <div class="card bar" style="justify-content:space-between;margin-bottom:14px"><div>${dau}</div><button class="pri" id="chay">Chạy ngay</button></div>
+  ${d.nguon.map(n => `<div class="card tq" data-id="${n.id}"></div>`).join('')}
+  <div class="card"><div class="bar" style="justify-content:space-between"><h2 style="margin:0">Tracking chưa đóng chuyến <span class="mu" id="cdSo"></span></h2>
+    <button class="pri" onclick="location.href='/api/tong-quan/chua-dong?tai=1'">Tải Excel</button></div>
+    <div class="mu" style="margin-bottom:8px">Hana chỉ tính phần đã gửi sang Jen; đóng chuyến riêng của Hana (tab H1–H9) chưa xử lý.</div>
+    <div id="cd" class="mu">Đang tải…</div></div>`;
+  const xl = $('#xemLoi');
+  if (xl) xl.onclick = e => { e.preventDefault();
+    $('#dlgBody').innerHTML = `<h2>Lỗi lần đọc gần nhất</h2>${esc(lc.ghi_chu || '')}<div>${d.loi.map(x => `<div class="err"><b>${esc(x.ten)}</b> · ${esc(x.tab)}: ${esc(x.ket_qua)}</div>`).join('')}</div>`;
+    dlg.showModal(); };
   $('#chay').onclick = async e => {
     e.target.disabled = true;
     try { const r = await api('/api/chay-ngay', {}); e.target.insertAdjacentHTML('afterend', `<span class="ok"> ${esc(r.thong_bao)}</span>`); }
     catch (x) { loi(x); }
   };
+  d.nguon.forEach(n => theNguon(n, document.querySelector(`.tq[data-id="${n.id}"]`)));
+  const cd = await api('/api/tong-quan/chua-dong');
+  $('#cdSo').textContent = `(${so(cd.length)})`;
+  $('#cd').className = 'wrap';
+  $('#cd').innerHTML = `<table class="raw"><tr><th>Tracking</th><th>Tracking đổi</th><th>NgayVeKho</th><th>Kho</th><th>Số ngày tồn</th><th>Note</th><th>repack 1</th><th>Nguồn</th></tr>
+    ${cd.map(r => `<tr><td>${esc(r.tracking)}</td><td>${esc(r.tracking_doi)}</td><td>${esc(r.ngay_ve_kho)}</td><td>${esc(r.kho)}</td><td class="n">${r.so_ngay_ton ?? ''}</td><td>${esc(r.note)}</td><td>${esc(r.repack1)}</td><td>${esc(r.nguon)}</td></tr>`).join('')}</table>`;
+}
+
+function theNguon(n, el) {
+  if (!n.ngay) {          // Hàng về VN: thẻ đơn giản
+    el.innerHTML = `<b>${esc(n.ten)}</b> <span class="mu">· ${so(n.so_dong)} dòng · đọc lúc ${tg(n.doc_luc)}</span>`;
+    return;
+  }
+  let i = 0, mo = false;
+  const ve = async () => {
+    const a = n.ngay[i], b = n.ngay[i + 1];
+    el.innerHTML = `<div class="bar tqDau" style="margin:0;cursor:pointer">
+      <span>${mo ? '▾' : '▸'}</span><b style="min-width:150px">${esc(n.ten)}</b>
+      ${!a ? '<span class="mu">Chưa có dòng scan</span>' : `
+      <span>${i === 0 ? 'Dữ liệu mới nhất' : 'Đang xem'}: <b>${ngayVN(a.ngay)}</b> – ${so(a.n)} tracking</span>
+      <span class="mu">· ngày trước đó: ${b ? `${ngayVN(b.ngay)} – ${so(b.n)} tracking` : 'không có'}</span>
+      <button class="lui" ${b ? '' : 'disabled'} title="Ngày trước">‹</button><button class="toi" ${i ? '' : 'disabled'} title="Ngày sau">›</button>`}
+    </div><div class="tqBang"></div>`;
+    el.querySelector('.tqDau').onclick = e => { if (e.target.tagName !== 'BUTTON') { mo = !mo; ve(); } };
+    if (a) {
+      el.querySelector('.lui').onclick = () => { i++; ve(); };
+      el.querySelector('.toi').onclick = () => { i--; ve(); };
+    }
+    if (!mo || !a) return;
+    const bang = el.querySelector('.tqBang');
+    bang.innerHTML = '<div class="mu" style="margin-top:8px">Đang tải…</div>';
+    const ts = `nguon_id=${n.id}&ngay=${a.ngay}`;
+    const rows = await api('/api/tong-quan/scan?' + ts);
+    bang.innerHTML = `<div class="bar" style="margin:10px 0 6px"><span class="mu">${so(rows.length)} dòng</span>
+      <button class="pri" onclick="location.href='/api/tong-quan/scan?${ts}&tai=1'">Tải Excel</button></div>
+      <div class="wrap"><table class="raw"><tr><th>Ngày scan</th><th>Tracking</th><th>Tracking phụ</th><th>Sheet</th></tr>
+      ${rows.map(r => `<tr><td>${esc(r.ngay)}</td><td>${esc(r.tracking)}</td><td>${esc(r.phu)}</td><td>${esc(r.sheet)}</td></tr>`).join('')}</table></div>`;
+  };
+  ve();
 }
 
 

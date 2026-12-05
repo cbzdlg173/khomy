@@ -94,17 +94,76 @@ async def trang_chu(req):
 
 
 async def tong_quan(req):
-    nguon = q("""
-        SELECT n.id, n.ten, n.kieu, n.tai_khoan, n.bat, n.link, n.luu_tru_luc,
-               count(t.tab) AS so_tab, coalesce(sum(t.so_dong), 0) AS so_dong,
-               max(t.cap_nhat_luc) AS noi_dung_doi_luc, max(t.kiem_tra_luc) AS doc_luc,
-               (SELECT count(*) FROM dong_da_xoa x WHERE x.nguon_id = n.id AND x.xoa_luc > now() - interval '7 days') AS xoa_7_ngay
-        FROM nguon n LEFT JOIN raw_tab t ON t.nguon_id = n.id
-        GROUP BY n.id ORDER BY n.bat DESC, n.id""")
+    """Đầu trang (lần đọc gần nhất + lỗi) và thẻ các nguồn đang bật kèm danh sách ngày scan."""
+    from . import tong_quan as tq
     lan = q("""SELECT id, bat_dau, ket_thuc, trang_thai, ghi_chu FROM lan_chay ORDER BY id DESC LIMIT 1""", mot=True)
-    loi = q("""SELECT n.ten, t.ket_qua FROM lan_chay_tab t JOIN nguon n ON n.id = t.nguon_id
+    loi = q("""SELECT n.ten, t.tab, t.ket_qua FROM lan_chay_tab t JOIN nguon n ON n.id = t.nguon_id
                WHERE t.lan_chay_id = (SELECT max(id) FROM lan_chay) AND t.ket_qua LIKE 'lỗi%%'""")
-    return _json({"nguon": nguon, "lan_chay": lan, "loi": loi})
+    nguon = q("""SELECT n.id, n.ten, n.kieu, coalesce(sum(t.so_dong), 0) AS so_dong, max(t.kiem_tra_luc) AS doc_luc
+                 FROM nguon n LEFT JOIN raw_tab t ON t.nguon_id = n.id
+                 WHERE n.bat GROUP BY n.id
+                 ORDER BY array_position(ARRAY['HANA','JEN','NONAME','VN'], n.kieu), n.id""")
+    with _ket_noi() as conn:
+        for n in nguon:
+            n["ngay"] = tq.theo_ngay(tq.dong_scan(conn, n["id"], n["kieu"])) if n["kieu"] in tq.TACH else None
+    return _json({"lan_chay": lan, "loi": loi, "nguon": nguon})
+
+
+def _excel(ten, tieu_de, rows, rong):
+    """Trả file Excel: tiêu đề in đậm, cố định dòng đầu."""
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook(); ws = wb.active
+    ws.append(tieu_de)
+    for c in ws[1]:
+        c.font = Font(bold=True)
+    ws.freeze_panes = "A2"
+    for r in rows:
+        ws.append(r)
+    for i, w in enumerate(rong):
+        ws.column_dimensions[chr(65 + i)].width = w
+    buf = io.BytesIO(); wb.save(buf)
+    ten_file = "".join(ch if ch.isalnum() else "_" for ch in ten) + ".xlsx"
+    return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{ten_file}"'})
+
+
+async def tq_scan(req):
+    """Các dòng scan của một nguồn trong một ngày (?nguon_id=&ngay=YYYY-MM-DD[&tai=1])."""
+    from . import tong_quan as tq
+    nid = int(req.query_params.get("nguon_id", 0))
+    try:
+        ngay = dt.date.fromisoformat(req.query_params.get("ngay", ""))
+    except ValueError:
+        return _loi("Ngày không đúng dạng")
+    n = q("SELECT id, ten, kieu FROM nguon WHERE id = %s", (nid,), mot=True)
+    if not n:
+        return _loi("Không có nguồn này", 404)
+    with _ket_noi() as conn:
+        rows = [d for d in tq.dong_scan(conn, nid, n["kieu"]) if d["luc"].date() == ngay]
+    if req.query_params.get("tai"):
+        return _excel(f"{n['ten']}_{ngay:%Y%m%d}", ["Ngày scan", "Tracking", "Tracking phụ", "Sheet"],
+                      [[d["ngay"], d["tracking"], d["phu"], d["sheet"]] for d in rows], (20, 38, 38, 16))
+    return _json([{k: d[k] for k in ("ngay", "tracking", "phu", "sheet")} for d in rows])
+
+
+TIEU_DE_CD = ["Tracking", "Tracking đổi", "NgayVeKho", "Kho", "Số ngày tồn", "Note", "repack 1", "Nguồn"]
+
+
+async def tq_chua_dong(req):
+    """Tracking chưa đóng chuyến của mọi nguồn JEN đang bật, tồn lâu nhất lên đầu (?tai=1 để tải Excel)."""
+    rows = q("""SELECT k.tracking, k.tracking_doi, k.ngay_ve_kho, k.kho,
+                       ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - k.ve_kho_ngay) AS so_ngay_ton,
+                       k.note, k.repack1, n.ten AS nguon
+                FROM ket_qua k JOIN nguon n ON n.id = k.nguon_id
+                WHERE n.bat AND n.kieu = 'JEN' AND k.chuyen = 'Chưa xếp chuyến'
+                  AND k.note NOT LIKE 'Tracking đổi của%%'
+                ORDER BY k.ve_kho_ngay NULLS LAST, k.nguon_id, k.stt""")
+    if req.query_params.get("tai"):
+        return _excel(f"chua_dong_chuyen_{dt.datetime.now(VN):%Y%m%d}", TIEU_DE_CD,
+                      [list(r.values()) for r in rows], (36, 36, 20, 11, 11, 24, 20, 16))
+    return _json(rows)
 
 
 async def ds_nguon(req):
@@ -392,6 +451,8 @@ async def tai_xu_ly(req):
 routes = [
     Route("/", trang_chu),
     Route("/api/tong-quan", tong_quan),
+    Route("/api/tong-quan/scan", tq_scan),
+    Route("/api/tong-quan/chua-dong", tq_chua_dong),
     Route("/api/nguon", ds_nguon),
     Route("/api/nguon/them", them_nguon, methods=["POST"]),
     Route("/api/nguon/{id:int}/sua", sua_nguon, methods=["POST"]),
