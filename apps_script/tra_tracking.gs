@@ -5,15 +5,16 @@
  * - Mọi tên toàn cục bắt đầu bằng khomyTra_ (không khai báo onOpen / onEdit, không đụng bản 13).
  * - Menu: thêm 1 dòng `khomyTra_themMenu();` vào onOpen sẵn có của bản 13.
  * - Trigger onEdit installable (hàm khomyTra_khiSua) do CHỦ FILE cài qua "Kho Mỹ → Cài đặt",
- *   nên chạy bằng quyền chủ file và ghi được vào cột B→N đã khóa.
+ *   nên chạy bằng quyền chủ file và ghi được vào cột B→L đã khóa.
  * - URL API và key lưu ở User Properties của chủ file (người sửa khác không đọc được).
  */
 
 var khomyTra_TAB = 'Tra';
 var khomyTra_TIEU_DE = ['Mã tra', 'Trạng thái', 'Note', 'NgayVeKho', 'Kho', 'Chuyến', 'Ngày đóng chuyến',
-  'repack 1', 'Thùng', 'noname', 'Cập nhật lúc'];
-var khomyTra_COT_API = ['note', 'ngay_ve_kho', 'kho', 'chuyen', 'ngay_dong', 'repack1', 'thung', 'noname'];  // C→J
-var khomyTra_SO_COT = 10;                              // B→K
+  'track đóng chuyến', 'repack 1', 'Thùng', 'noname', 'Cập nhật lúc'];
+var khomyTra_COT_API = ['note', 'ngay_ve_kho', 'kho', 'chuyen', 'ngay_dong', 'track_dong', 'repack1', 'thung',
+  'noname'];                                           // C→K
+var khomyTra_SO_COT = 11;                              // B→L
 var khomyTra_COT_CU = 14;                              // bản cũ dùng tới cột N: xóa sạch khi làm lại tiêu đề
 var khomyTra_LO = 2000;                                // tối đa mã mỗi lần gọi API
 var khomyTra_MAU = {                                   // màu cột Trạng thái (theo hien_thi.mau của API)
@@ -178,7 +179,7 @@ function khomyTra_lamLaiTieuDe() {
 }
 
 
-// ---------------- lõi: gọi API, ghi B→N ----------------
+// ---------------- lõi: gọi API, ghi B→L ----------------
 /** Đọc cột A. Ô đã bị Sheets đổi thành số lớn (mất chữ số, vd 9.4E+21) -> trả {loi} để báo dán lại. */
 function khomyTra_docCotA_(sh, r0, n) {
   var rg = sh.getRange(r0, 1, n, 1), v = rg.getValues(), hien = rg.getDisplayValues(), hong = false;
@@ -212,7 +213,7 @@ function khomyTra_ngayGio_(iso) {
   return iso ? Utilities.formatDate(new Date(iso), khomyTra_MUI_GIO, 'dd/MM/yyyy HH:mm') : '';
 }
 
-/** Tra các mã ở cột A (từ dòng r0) rồi ghi B→N; ô A trống thì xóa kết quả dòng đó. */
+/** Tra các mã ở cột A (từ dòng r0) rồi ghi B→L; ô A trống thì xóa kết quả dòng đó. */
 function khomyTra_traVaGhi_(sh, r0, cotA) {
   var n = cotA.length, out = [], nen = [];
   var ma = cotA.map(function (x) { return typeof x === 'string' ? x : ''; });   // ô lỗi: gửi rỗng

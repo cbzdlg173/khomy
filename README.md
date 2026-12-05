@@ -273,8 +273,8 @@ curl -s -H "X-API-Key: $K" "http://127.0.0.1:8092/api/tra?ma=1Z1610XX0396802899,
 
 Người có quyền sửa file "Theo dõi chuyến" dán tracking vào cột A (từ dòng 2) của tab **Tra**, kết quả tự hiện:
 
-A Mã tra | B Trạng thái | C Note | D NgayVeKho | E Kho | F Chuyến | G Ngày đóng chuyến | H repack 1 | I Thùng |
-J noname | K Cập nhật lúc (giờ tra)
+A Mã tra | B Trạng thái | C Note | D NgayVeKho | E Kho | F Chuyến | G Ngày đóng chuyến | H track đóng chuyến |
+I repack 1 | J Thùng | K noname | L Cập nhật lúc (giờ tra)
 
 - B chỉ 3 giá trị: **Đã đóng chuyến** (xanh lá; cả Jen, Hana, tách, gộp, Không scan đã lên chuyến),
   **Chưa xếp chuyến** (cam; gồm hàng đang ở kho Hana chưa lên chuyến; tách/2 kho mà còn kiện chưa xếp cũng vào đây),
@@ -283,6 +283,8 @@ J noname | K Cập nhật lúc (giờ tra)
   tra bằng đuôi/wm/thiếu 420 → mã đầy đủ), "tồn N ngày", "tách 3 kiện", "gộp kiện 10038", "wm", "Không scan",
   "Đang ở kho Hana (scan 24/09)", "kho đã xóa ngày …", "cũng có ở VMC 8/2026".
 - F Chuyến: chuyến Hana ghi "Hana H8 (30/11/26)" / "Hana Drop 29/10 180.15 V60".
+- H track đóng chuyến: mã kho scan lúc đóng chuyến (vd tra Z78533 → z78533E4107; tách → 943379-1, 943379-2…);
+  chuyến Hana thì là mã như trong tab chuyến Hana.
 - Mã nhiều dòng (2 kho, tách nhiều kiện): mỗi dòng một giá trị trong cùng ô (dòng trùng bỏ); cột nào mọi dòng giống
   nhau (vd cùng chuyến V68) thì chỉ hiện 1 lần.
 - Phần hiển thị do API tính sẵn (trường `hien_thi`); `trang_thai`/`loai`/`dong` của API vẫn đầy đủ như cũ.
@@ -318,16 +320,16 @@ Chỉ prod dùng được (Google gọi từ ngoài vào cổng 8092 công khai)
    - Kiểm tra trigger: Apps Script → *Trình kích hoạt* (đồng hồ) phải có `khomyTra_khiSua` – Từ bảng tính – Khi chỉnh sửa,
      chủ sở hữu là tài khoản chủ file.
 5. **Kho Mỹ → Cài bảo vệ tab Tra**: khóa tab "Tra", chừa A2:A cho mọi người sửa (các tab khác giữ nguyên).
-6. Dán thử vài mã vào A2… → B→K tự hiện sau vài giây.
+6. Dán thử vài mã vào A2… → B→L tự hiện sau vài giây.
 
 Dán mã: nên dán bằng **Ctrl+Shift+V** (chỉ dán giá trị) để mã toàn số không bị đổi thành dạng 9.4E+21.
 
 **Kiểm tra bằng tài khoản khác** (một gmail có quyền sửa file):
 
 1. Mở file → không thấy menu "Kho Mỹ".
-2. Dán mã vào cột A tab Tra → kết quả tự hiện ở B→K (script chạy bằng quyền chủ file).
+2. Dán mã vào cột A tab Tra → kết quả tự hiện ở B→L (script chạy bằng quyền chủ file).
 3. Thử gõ vào ô cột B hoặc dòng 1 → bị chặn ("Bạn đang cố gắng chỉnh sửa một dải ô được bảo vệ").
-4. Xóa một mã ở cột A → B→K dòng đó tự xóa.
+4. Xóa một mã ở cột A → B→L dòng đó tự xóa.
 5. Các tab khác vẫn sửa được như cũ.
 
 Lưu ý: người có quyền sửa file vẫn mở được Apps Script và sửa code (code chạy bằng quyền chủ file). Đã chấp nhận

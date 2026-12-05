@@ -248,7 +248,7 @@ def _len_chuyen_hana(x, ds, h_scan):
     x["loai"], x["nguon"] = "da_dong", "Kho Hana (chuyến)"
     x["dong"] = [{c: "" for c in COT} | {
         "tracking": h.tracking, "note": "Chuyến Hana", "ngay_ve_kho": h_scan.ngay if h_scan else "",
-        "tracking_doi": h.doi, "kho": "Hana", "chuyen": h.tab, "ngay_dong": h.ngay_dong, "thung": h.thung,
+        "tracking_doi": h.doi, "kho": "Hana", "chuyen": h.tab, "ngay_dong": h.ngay_dong, "track_dong": h.tracking, "thung": h.thung,
         "mau": "xanh", "nguon": "Kho Hana (chuyến)", "hana_chuyen": True} for h in ds]
 
 
@@ -298,7 +298,7 @@ def _ghi_chu_da_xoa(conn, ds, bo):
 
 # ---------------- hiển thị cho tab "Tra" (Sheet Theo dõi chuyến) ----------------
 TOM_TAT = {"da_dong": "Đã đóng chuyến", "chua_xep": "Chưa xếp chuyến", "khong_thay": "Không tìm thấy"}
-COT_HIEN = ["ngay_ve_kho", "kho", "chuyen", "ngay_dong", "repack1", "thung", "noname"]
+COT_HIEN = ["ngay_ve_kho", "kho", "chuyen", "ngay_dong", "track_dong", "repack1", "thung", "noname"]
 _NOTE_DA_XU_LY = ("Tách", "Gộp", "wm", "Không scan", "Chuyến Hana", "Tracking đổi của")
 
 
