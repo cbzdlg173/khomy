@@ -157,7 +157,7 @@ def tra(conn, ds_ma, hom_nay=None):
                 giao = h.ghi_chu.replace("Hana chuyển sang", "").strip()
                 x["trang_thai"] = (f"Đang ở kho Hana (scan {_ngay_ngan(h.ngay)})"
                                    + (f", đã chuyển sang Jen {giao}" if giao else "") + ", chưa đóng chuyến")
-                x["loai"] = "hana"
+                x["loai"], x["nguon"] = "hana", "Kho Hana (SCAN)"
                 x["dong"] = [{c: "" for c in COT} | {
                     "tracking": h.tracking, "note": h.ghi_chu, "ngay_ve_kho": h.ngay, "tracking_doi": h.doi,
                     "kho": "Hana", "chuyen": xj.CHUA_XEP, "mau": "hana", "nguon": "Kho Hana (SCAN)"}]
