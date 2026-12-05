@@ -10,8 +10,9 @@ Nguồn tra, theo thứ tự:
      Cũng dùng khi ket_qua chỉ báo "Chưa xếp chuyến".
   3. Tab SCAN thô của file Hana đang bật (hàng ở Hana chưa lên chuyến nào).
   4. dong_da_xoa: dòng bị xóa khỏi tab chuyến Hana -> vẫn báo đã lên chuyến Hana; khác thì ghi chú "kho đã xóa khỏi tab …".
-  5. Vẫn không thấy -> tab VN của mọi file NONAME đang bật (cột B, C), CHỈ khớp đúng mã (cac_khoa, cả 420+ZIP),
-     không khớp đuôi số / wm -> "Ở noname", Note "NONAME 2026 – tab VN dòng 441" (số dòng thật trên sheet).
+  5. Vẫn không thấy -> các tab TAB_NONAME (VN, MY, AMAZON CASE, RETURN SENDER, HOLD) của mọi file NONAME đang bật
+     (cột B, C), CHỈ khớp đúng mã (cac_khoa, cả 420+ZIP), không khớp đuôi số / wm -> "Ở noname",
+     Note "NONAME 2026 – tab RETURN SENDER dòng 12" (số dòng thật trên sheet).
 Chỉ mục giữ trong bộ nhớ, dựng lại khi ket_qua_tong / dữ liệu thô Hana đổi.
 """
 import datetime as dt
@@ -26,6 +27,9 @@ VN = dt.timezone(dt.timedelta(hours=7))
 TOI_DA = 2000
 _re_tab_h = re.compile(r"\s*(H\d+)\b\s*(\d{1,2}/\d{1,2}/\d{2,4})?", re.I)
 _re_thung = re.compile(r"TH[UÙ]NG\s*(\d+)", re.I)
+# Tab noname được tra (đã kiểm bố cục 05/12/2026: A ngày giờ, B mã, C mã phụ; HOLD có dòng chỉ có mã ở C).
+# Tab mới thêm vào file noname KHÔNG tự được đọc: kiểm bố cục rồi thêm tên vào đây (theo thứ tự hiển thị).
+TAB_NONAME = ["VN", "MY", "AMAZON CASE", "RETURN SENDER", "HOLD"]
 COT = ["tracking", "note", "ngay_ve_kho", "tracking_doi", "kho", "chuyen", "ngay_dong",
        "track_dong", "repack1", "repack2", "thung", "noname", "mau", "cach_khop"]
 
@@ -125,8 +129,8 @@ def _dung(conn):
         cols = [c.name for c in cur.description]
         dong = [dict(zip(cols, r)) for r in cur.fetchall()]
         cur.execute("""SELECT n.ten, d.tab, d.dong, d.o FROM raw_dong d JOIN nguon n ON n.id = d.nguon_id
-                       WHERE n.bat AND n.kieu = 'NONAME' AND upper(trim(d.tab)) = 'VN'
-                       ORDER BY n.id, d.dong""")
+                       WHERE n.bat AND n.kieu = 'NONAME' AND upper(trim(d.tab)) = ANY(%s)
+                       ORDER BY n.id, d.tab, d.dong""", (TAB_NONAME,))
         noname = _chi_muc_noname(cur.fetchall())
     hang = [_H(i, r) for i, r in enumerate(dong)]
     tabs_hana = xu_ly._hana(conn)
@@ -142,7 +146,7 @@ def _dung(conn):
 
 
 def _chi_muc_noname(rows):
-    """rows: (tên file, tab, số dòng thật, ô) tab VN noname -> {khóa: [(tên, tab, dòng, ô)]}.
+    """rows: (tên file, tab, số dòng thật, ô) các tab noname -> {khóa: [(tên, tab, dòng, ô)]}.
     Khóa = cac_khoa của cột B và C (đúng mã, cả 420+ZIP); không dựng khóa đuôi số / wm."""
     nn = {}
     for ten, tab, dong, o in rows:
@@ -150,22 +154,22 @@ def _chi_muc_noname(rows):
             if xj.la_ma(c):
                 for k in xj.cac_khoa(c):
                     ds = nn.setdefault(k, [])
-                    if not ds or ds[-1][2] != dong or ds[-1][0] != ten:
+                    if not ds or ds[-1][:3] != (ten, tab, dong):
                         ds.append((ten, tab, dong, o))
     return nn
 
 
 def _tim_noname(x, bo):
-    """Mã vẫn "Không tìm thấy" -> tra đúng mã trong tab VN noname."""
+    """Mã vẫn "Không tìm thấy" -> tra đúng mã trong các tab noname (VN trước, rồi MY, …)."""
     thay, da = [], set()
     for k in xj.cac_khoa(x["ma"]):
         for t in bo["noname"].get(k, ()):
-            if (t[0], t[2]) not in da:
-                da.add((t[0], t[2]))
+            if t[:3] not in da:
+                da.add(t[:3])
                 thay.append(t)
     if not thay:
         return
-    thay.sort(key=lambda t: (t[0], t[2]))
+    thay.sort(key=lambda t: (t[0], TAB_NONAME.index(t[1].strip().upper()), t[2]))
     cho = [f"{ten} – tab {tab.strip()} dòng {dong}" for ten, tab, dong, _ in thay]
     x["trang_thai"] = x["trang_thai"].replace("Không tìm thấy", "Ở noname – " + "; ".join(cho), 1)
     x["loai"], x["nguon"] = "noname", thay[0][0]

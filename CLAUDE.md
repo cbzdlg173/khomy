@@ -78,8 +78,8 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
 - `GET/POST /api/tra` (≤2000 mã), header `X-API-Key`, key ở `KHOMY_API_KEYS` (.env; staging và prod khác key). Không hỏi mật khẩu web.
 - Tra: `ket_qua` mọi file Jen (cả lưu trữ, ưu tiên `them_luc` mới) → tab chuyến Hana = tab có tiêu đề "Ngày đóng chuyến | Trackings | Loại Hàng | Số Kg" (không theo tên; H1–H9, ĐÓNG CHUYẾN 01/2, Drop…;
   "Đã lên chuyến Hana H8 (30/11/26)" / "Hana <tên tab>", cũng thay cho "Chưa xếp chuyến") → tab SCAN Hana ("Đang ở kho Hana") → `dong_da_xoa` (xóa khỏi tab chuyến Hana vẫn = đã lên chuyến Hana).
-  → cuối cùng tab **VN** NONAME (cột B, C, chỉ khớp đúng mã cac_khoa, không đuôi/wm; các tab MY, HOLD… bỏ qua)
-  → "Ở noname", Note "NONAME 2026 – tab VN dòng 441" (`raw_dong.dong` = số dòng thật trên sheet).
+  → cuối cùng NONAME tab VN, MY, AMAZON CASE, RETURN SENDER, HOLD (`TAB_NONAME`; cột B, C, chỉ khớp đúng mã cac_khoa, không đuôi/wm; tab mới phải kiểm bố cục rồi thêm tay)
+  → "Ở noname", Note "NONAME 2026 – tab RETURN SENDER dòng 12" (`raw_dong.dong` = số dòng thật trên sheet).
 - `loai`: da_dong / tach / chua_xep / hana / khong_scan / noname / khong_thay. Chỉ mục nhớ trong web, dựng lại khi `ket_qua_tong.luc`/raw Hana/raw NONAME đổi.
 - Apps Script dán làm file MỚI trong dự án của Sheet "Theo dõi chuyến" (`1z5Sd3JWC5Pks5OnTyX_ZVvJPUvGlmKcGhvXPaLgvxts`), cạnh script bản 13:
   mọi tên tiền tố `khomyTra_`, không onOpen/onEdit; bản 13 gọi `khomyTra_themMenu()` trong onOpen của nó.
