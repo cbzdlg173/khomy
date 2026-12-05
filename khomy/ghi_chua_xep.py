@@ -1,7 +1,7 @@
 """Ghi tab "Chưa xếp chuyến" của Sheet "Theo dõi chuyến" sau mỗi lần chạy (chốt 05/12/2026).
 
-- Bật khi .env có KHOMY_CHUA_XEP_SHEET (id file) và KHOMY_CHUA_XEP_TAB (prod "Chưa xếp chuyến",
-  staging "Chưa xếp chuyến (test)"). Ghi bằng bot (service account, quyền Người chỉnh sửa file).
+- Bật khi .env có KHOMY_CHUA_XEP_SHEET (id file) và KHOMY_CHUA_XEP_TAB (prod: file thật, tab "Chưa xếp chuyến";
+  staging: file riêng "Theo dõi chuyến (test)"). Ghi bằng bot (service account, quyền Người chỉnh sửa file).
 - A Tracking | B Note | C Ngayvekho | D Tracking đổi | E Kho (dòng 1 người dùng tự đặt, không đụng; tab chưa có thì tạo + tiêu đề).
   Dữ liệu = bảng "Tracking chưa đóng chuyến" của Tổng quan (tong_quan.chua_dong: Jen + 7939, bỏ đã về VN,
   bỏ "Tracking đổi của…"). Ngày về kho cũ nhất lên đầu. Mỗi lần: xóa A2:E và G:I rồi ghi lại.
