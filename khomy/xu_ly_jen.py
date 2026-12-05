@@ -79,14 +79,19 @@ def chuan(s):
     return s
 
 
+def la_fedex34(k):
+    """Mã vạch FedEx 34 số (tracking = 12 số cuối). k đã chuẩn hóa."""
+    return len(k) == 34 and k.isdigit() and k[:2] in ("96", "10", "11", "12", "13")
+
+
 def cac_khoa(raw):
     """Các khóa của một mã: dạng chuẩn + phần tracking USPS nếu có tiền tố 420+ZIP
-    + tracking FedEx 12 số cuối nếu là mã vạch FedEx 34 số bắt đầu "96" (chốt 05/12/2026)."""
+    + tracking FedEx 12 số cuối nếu là mã vạch FedEx 34 số bắt đầu 96 / 10 / 11 / 12 / 13 (chốt 05/12/2026)."""
     k = chuan(raw)
     if not k:
         return set()
     ks = {k}
-    if len(k) == 34 and k.startswith("96") and k.isdigit():
+    if la_fedex34(k):
         ks.add(k[-12:])
     if k.startswith("420") and k.isdigit():
         if "\x1d" in (raw or ""):

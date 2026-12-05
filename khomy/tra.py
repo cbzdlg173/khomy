@@ -259,7 +259,7 @@ def tra(conn, ds_ma, hom_nay=None):
         if xj.chuan(x["ma"]):
             v = ve_vn.tim(vn, x["ma"], *[m for r in x["dong"] for m in (r["tracking"], r["tracking_doi"])])
             if v:
-                x["ve_vn"] = {"ngay": v[0], "chuyen": v[1]}
+                x["ve_vn"] = {"ngay": v[0], "chuyen": v[1], "ma": v[2]}
                 x["loai_kho"], x["loai"] = x["loai"], "ve_vn"
                 x["trang_thai"] = "Đã " + ve_vn.note(v) + (f"; kho: {x['trang_thai']}" if x["trang_thai"] else "")
     for x in nho.values():
@@ -354,6 +354,12 @@ NOTE_CHUYEN_7939 = "Chuyến 7939"
 _NOTE_DA_XU_LY = ("Tách", "Gộp", "wm", "Không scan", NOTE_CHUYEN_7939, "Tracking đổi của")
 
 
+def _fedex_day_du(trk, ma):
+    """trk là mã vạch FedEx 34 số, khác mã đang tra (tra bằng 12 số cuối)."""
+    k = xj.chuan(trk)
+    return xj.la_fedex34(k) and k != xj.chuan(ma)
+
+
 def hien_thi(x, hom_nay):
     """Các cột của tab Tra: trang_thai chỉ 5 giá trị (Đã về VN / Đã đóng / Chưa xếp / Ở noname / Không tìm thấy),
     note = mọi chi tiết (mỗi ý một dòng; đã về VN: "về VN 26/11/2026 – V65+H6" đầu tiên),
@@ -373,6 +379,8 @@ def hien_thi(x, hom_nay):
     note = []
     if x.get("ve_vn"):
         note.append(ve_vn.note((x["ve_vn"]["ngay"], x["ve_vn"]["chuyen"])))
+        if _fedex_day_du(x["ve_vn"].get("ma", ""), ma):
+            note.append(x["ve_vn"]["ma"])          # tra 12 số FedEx, file VN ghi mã vạch 34 số
         if tt in ("chua_xep", "khong_thay", "noname"):
             note.append(CHUA_SCAN_CHUYEN)
         tt = "ve_vn"
@@ -388,6 +396,8 @@ def hien_thi(x, hom_nay):
         if r["tracking"] and not (xj.cac_khoa(r["tracking"]) & k_ma) and not kien:
             cap.append(r["tracking"])            # tra bằng đuôi / wm / thiếu 420 -> hiện mã đầy đủ
         note += [c for c in cap if not (xj.cac_khoa(c) & k_ma)]
+        if _fedex_day_du(r["tracking"], ma):
+            note.append(r["tracking"])          # tra 12 số FedEx khớp mã vạch 34 số -> vẫn hiện mã đầy đủ
     tach = [r for r in rows if r["cach_khop"] == "tach" and not r["note"].startswith("Tracking đổi của ")]
     if tach and not kien:
         chua = _duy_nhat(r["track_dong"] for r in tach if r["chuyen"] == xj.CHUA_XEP)

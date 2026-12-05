@@ -6,7 +6,7 @@ Bố cục tab dữ liệu (tab có tiêu đề "TRACKING" ở cột D; Sheet2 =
 - Ô ngày trống hoặc không phải yyyy-mm-dd (vài dòng ghi kiểu Mỹ 10/27/2026) -> ngày sớm nhất của cùng chuyến.
 - Ô dính 2 tracking (vd "C12215424515773C12215320891962") -> tách theo mẫu C + 14 số.
 - Khớp theo cac_khoa (đúng mã + dạng 420/ZIP), KHÔNG khớp đuôi số / wm.
-- Mã về VN nhiều lượt -> lấy lượt mới nhất.
+- Mã về VN nhiều lượt -> lấy lượt mới nhất. Mã vạch FedEx 34 số khớp bằng 12 số cuối (cac_khoa).
 Chỉ mục nhớ trong tiến trình, dựng lại khi raw_tab của nguồn VN đổi.
 """
 import datetime as dt
@@ -59,7 +59,7 @@ def dung(rows):
             for k in xj.cac_khoa(ma):
                 cu = khoa.get(k)
                 if cu is None or (d or dt.date.min) >= (cu[0] or dt.date.min):
-                    khoa[k] = (d, c)
+                    khoa[k] = (d, c, xj.chuan(ma))
     return khoa
 
 
@@ -84,12 +84,12 @@ def chi_muc(conn):
 
 
 def tim(khoa, *ma):
-    """Lượt về VN mới nhất của các mã (cac_khoa). Trả (ngày, chuyến) hoặc None."""
+    """Lượt về VN mới nhất của các mã (cac_khoa). Trả (ngày, chuyến, mã chuẩn trong file VN) hoặc None."""
     thay = [khoa[k] for m in ma if m for k in xj.cac_khoa(m) if k in khoa]
     return max(thay, key=lambda v: v[0] or dt.date.min) if thay else None
 
 
 def note(v):
     """(ngày, chuyến) -> 'về VN 26/11/2026 – V65+H6'."""
-    d, c = v
+    d, c = v[:2]
     return "về VN" + (f" {d:%d/%m/%Y}" if d else "") + (f" – {c}" if c else "")

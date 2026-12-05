@@ -71,7 +71,7 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
     mọi kiện vào gốc đó. Không thấy: kiện đã lên chuyến = "Không scan", kiện chưa lên = dòng riêng không tracking,
     Note "Tách, không có tracking gốc trong kho" (Tra: "kiện 3/5, không có tracking gốc trong kho"; vd 662210-3).
 - **Tab chuyến** = tab có dòng V1, V2… (mở thùng). Giữ nguyên tên tab (51, V58(59)…). Dòng trống giờ → lấy giờ dòng trên, tô tím ô Ngày đóng. Bỏ dòng ghi chú cắt chuyến ("37KIEN 579.7KG", "18.35KG CIGAR"…).
-- **Khớp:** đúng mã (cả dạng 420+ZIP; mã vạch FedEx 34 số bắt đầu "96" thêm khóa 12 số cuối – `cac_khoa`, dùng chung mọi nơi) → wm ngắn X76288 ↔ x76288E6952 (Note "wm") → đuôi số (mã ≤10 ký tự khớp đủ độ dài; mã dài phải trùng 10 số cuối; duy nhất, ngày về kho ≤ ngày đóng).
+- **Khớp:** đúng mã (cả dạng 420+ZIP; mã vạch FedEx 34 số bắt đầu 96/10/11/12/13 thêm khóa 12 số cuối, tra 12 số vẫn hiện mã 34 số ở Note – `cac_khoa`, dùng chung mọi nơi) → wm ngắn X76288 ↔ x76288E6952 (Note "wm") → đuôi số (mã ≤10 ký tự khớp đủ độ dài; mã dài phải trùng 10 số cuối; duy nhất, ngày về kho ≤ ngày đóng).
 - Không thấy trong kho Jen → tìm ở tab **SCAN** của file 7939 (Kho "7939 · Giao Tri", NgayVeKho = SCAN DAILY sớm nhất, Note "7939 chuyển sang <ngày Scan Giao Tri>", tô xanh dương). Tab kho "7939" của file Jen giữ tên "7939". Vẫn không thấy → "Không scan".
 - Kho có mà chưa lên chuyến → Chuyến "Chưa xếp chuyến" (cam). noname = ngày (không giờ) ở tab VN.
 - **Thứ tự dòng:** theo NgayVeKho, "Không scan" cuối. Mỗi file Jen xử lý riêng (V46–V49 nhiều "Không scan" vì hàng scan trước 15/09 nằm ở file tháng trước).
