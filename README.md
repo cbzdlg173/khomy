@@ -329,18 +329,10 @@ Chỉ prod dùng được (Google gọi từ ngoài vào cổng 8092 công khai)
 
 **Chủ file làm một lần** (đăng nhập đúng tài khoản chủ file "Theo dõi chuyến"):
 
-1. Mở file → *Tiện ích mở rộng → Apps Script*. Đây là dự án đang có script bản 13: **không sửa, không dán đè**
-   file cũ. Bấm **+** cạnh *Tệp* → *Tập lệnh* → đặt tên `tra_tracking` → dán toàn bộ
-   `apps_script/tra_tracking.gs` → Lưu.
-2. Thêm menu: tìm hàm `onOpen` có sẵn của bản 13 (Ctrl+F "function onOpen") và thêm **một dòng** vào cuối thân hàm:
-   ```js
-   khomyTra_themMenu();
-   ```
-   Nếu bản 13 không có `onOpen` thì thêm vào cuối file `tra_tracking.gs`:
-   ```js
-   function onOpen() { khomyTra_themMenu(); }
-   ```
-   (Chỉ được có MỘT `onOpen` trong cả dự án.) Lưu.
+1. Mở file → *Tiện ích mở rộng → Apps Script*. `tra_tracking.gs` là script **duy nhất** của dự án (bản 13 / `Mã.gs`
+   đã bỏ 05/12/2026; script tự có `onOpen` tạo menu). Dán toàn bộ `apps_script/tra_tracking.gs` vào file
+   `tra_tracking` (chưa có thì *+* cạnh *Tệp* → *Tập lệnh*) → Lưu. Không thêm file khác có `onOpen`.
+2. (bỏ – trước đây phải thêm `khomyTra_themMenu()` vào onOpen của bản 13.)
 3. Quay lại Sheet, tải lại trang → menu **Kho Mỹ** hiện ra.
 4. **Kho Mỹ → Cài đặt**:
    - Lần đầu Google hỏi cấp quyền: chọn tài khoản chủ file → "Google chưa xác minh ứng dụng này" →
@@ -348,7 +340,7 @@ Chỉ prod dùng được (Google gọi từ ngoài vào cổng 8092 công khai)
      Cấp xong chạy lại *Cài đặt*.
    - Nhập URL `http://103.163.219.238:8092` rồi API key prod.
    - Script lưu URL + key vào User Properties của chủ file (người sửa khác không đọc được), tạo tab "Tra" nếu chưa
-     có, cài trigger `khomyTra_khiSua` (chỉ xóa/cài trigger của chính nó, không đụng trigger bản 13) và gọi thử API.
+     có, cài trigger `khomyTra_khiSua` (chỉ xóa/cài trigger của chính nó) và gọi thử API.
    - Kiểm tra trigger: Apps Script → *Trình kích hoạt* (đồng hồ) phải có `khomyTra_khiSua` – Từ bảng tính – Khi chỉnh sửa,
      chủ sở hữu là tài khoản chủ file.
 5. **Kho Mỹ → Cài bảo vệ tab Tra**: khóa tab "Tra", chừa A2:A cho mọi người sửa (các tab khác giữ nguyên).

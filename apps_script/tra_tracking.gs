@@ -1,9 +1,8 @@
 /**
- * Tra tracking kho Mỹ – dán thành file MỚI "tra_tracking.gs" trong dự án Apps Script của
- * file "Theo dõi chuyến". Không đè file cũ (bản 13).
+ * Tra tracking kho Mỹ – file "tra_tracking.gs", script DUY NHẤT trong dự án Apps Script của
+ * file "Theo dõi chuyến" (bản 13 / Mã.gs đã bỏ, 05/12/2026).
  *
- * - Mọi tên toàn cục bắt đầu bằng khomyTra_ (không khai báo onOpen / onEdit, không đụng bản 13).
- * - Menu: thêm 1 dòng `khomyTra_themMenu();` vào onOpen sẵn có của bản 13.
+ * - Tự có onOpen (menu "Kho Mỹ"); không khai báo onEdit đơn giản. Tên khác đều có tiền tố khomyTra_.
  * - Trigger onEdit installable (hàm khomyTra_khiSua) do CHỦ FILE cài qua "Kho Mỹ → Cài đặt",
  *   nên chạy bằng quyền chủ file và ghi được vào cột B→L đã khóa.
  * - URL API và key lưu ở User Properties của chủ file (người sửa khác không đọc được).
@@ -23,7 +22,11 @@ var khomyTra_MAU = {                                   // màu cột Trạng th�
 var khomyTra_MUI_GIO = 'Asia/Ho_Chi_Minh';
 
 
-// ---------------- menu (gọi từ onOpen của bản 13) ----------------
+// ---------------- menu ----------------
+function onOpen() {
+  khomyTra_themMenu();
+}
+
 function khomyTra_themMenu() {
   // onOpen đơn giản: người dùng gmail khác nhận email rỗng -> không thấy menu.
   // Sau lần Cài đặt đầu, chỉ đúng email chủ file (lưu ở Script Properties) mới thấy menu.
@@ -91,7 +94,7 @@ function khomyTra_caiDat() {
 
   pr.setProperties({KHOMY_URL: url, KHOMY_KEY: key});
 
-  // Trigger: chỉ xóa/cài trigger của chính script này (lọc theo tên hàm), không đụng trigger bản 13.
+  // Trigger: chỉ xóa/cài trigger của chính script này (lọc theo tên hàm).
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'khomyTra_khiSua') ScriptApp.deleteTrigger(t);
   });

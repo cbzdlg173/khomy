@@ -105,8 +105,8 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
   → cuối cùng NONAME tab VN, MY, AMAZON CASE, RETURN SENDER, HOLD (`TAB_NONAME`; cột B, C, chỉ khớp đúng mã cac_khoa, không đuôi/wm; tab mới phải kiểm bố cục rồi thêm tay)
   → "Ở noname", Note "NONAME 2026 – tab RETURN SENDER dòng 12" (`raw_dong.dong` = số dòng thật trên sheet).
 - `loai`: da_dong / tach / chua_xep / hana / khong_scan / noname / khong_thay. Chỉ mục nhớ trong web, dựng lại khi `ket_qua_tong.luc`/raw 7939/raw NONAME đổi.
-- Apps Script dán làm file MỚI trong dự án của Sheet "Theo dõi chuyến" (`1z5Sd3JWC5Pks5OnTyX_ZVvJPUvGlmKcGhvXPaLgvxts`), cạnh script bản 13:
-  mọi tên tiền tố `khomyTra_`, không onOpen/onEdit; bản 13 gọi `khomyTra_themMenu()` trong onOpen của nó.
+- Apps Script `tra_tracking.gs` là script DUY NHẤT trong dự án của Sheet "Theo dõi chuyến" (`1z5Sd3JWC5Pks5OnTyX_ZVvJPUvGlmKcGhvXPaLgvxts`;
+  bản 13 / Mã.gs bỏ 05/12/2026): tự có `onOpen` (menu Kho Mỹ), không onEdit đơn giản, tên khác tiền tố `khomyTra_`.
   Trigger installable `khomyTra_khiSua` do chủ file cài; URL + key ở User Properties chủ file; chỉ khóa tab "Tra" (chừa A2:A).
   Tab Tra (chốt 05/12): A Mã tra | B Trạng thái (chỉ Đã đóng / Chưa xếp / Ở noname (tím) / Không tìm thấy) | C Note (mọi chi tiết, mã cặp) |
   D NgayVeKho | E Kho | F Chuyến | G Ngày đóng | H track đóng chuyến | I repack 1 | J Thùng | K noname | L Cập nhật lúc. API tính sẵn ở `hien_thi`.
