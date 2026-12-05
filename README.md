@@ -187,6 +187,10 @@ Quy luật (chốt 04/12/2026):
   Số kiện tách = số mã `-n` trong REPACK. Kiện chưa có trong tab chuyến nào vẫn thành một dòng của tracking gốc:
   Note "Tách", Chuyến "Chưa xếp chuyến" (cam), track đóng chuyến = mã kiện, repack 1 = giờ repack kiện đó.
   Tab Tra: tra mã gốc → "tách 3 kiện – còn 1 kiện chưa xếp (662209-3)"; tra mã kiện → "kiện 3/3 của <tracking gốc>".
+  Tracking gốc tìm lần lượt ở kho Jen → tab SCAN file 7939 → các tab noname (khớp đúng mã hoặc đuôi số, đuôi chỉ nhận
+  khi duy nhất); thấy thì mọi kiện gắn vào tracking đó. Không thấy ở đâu: kiện đã lên chuyến là "Không scan", kiện chưa
+  lên chuyến là một dòng riêng không tracking, Chuyến "Chưa xếp chuyến", Note "Tách, không có tracking gốc trong kho"
+  (vẫn vào bảng chưa đóng, cột Số ngày tồn để trống vì không có ngày về kho).
 - Tab chuyến = tab có dòng `V1`, `V2`… (mở thùng). Giữ nguyên tên tab. Dòng trống giờ lấy giờ dòng trên (tô tím).
 - Khớp: đúng mã (kể cả 420+ZIP) → mã wm ngắn (6 ký tự đầu) → đuôi số (mã ngắn ≤10 ký tự khớp theo đủ độ dài,
   mã dài phải trùng 10 số cuối; chỉ nhận khi duy nhất và ngày về kho không sau ngày đóng chuyến).
