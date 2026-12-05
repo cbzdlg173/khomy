@@ -93,6 +93,14 @@ def xoa_tab(conn, nguon_id, tab):
     conn.commit()
 
 
+def them_ghi_chu(conn, rid, them):
+    """Nối thêm một ý vào ghi chú lần chạy (vd kết quả ghi tab Chưa xếp chuyến)."""
+    with conn.cursor() as cur:
+        cur.execute("""UPDATE lan_chay SET ghi_chu = concat_ws(' | ', nullif(ghi_chu, ''), %s::text) WHERE id = %s""",
+                    (them, rid))
+    conn.commit()
+
+
 def ghi_nhat_ky_tab(conn, rid, nguon_id, tab, so_dong, thay_doi, ket_qua):
     with conn.cursor() as cur:
         cur.execute("""INSERT INTO lan_chay_tab (lan_chay_id, nguon_id, tab, so_dong, thay_doi, ket_qua)

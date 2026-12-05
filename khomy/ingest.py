@@ -83,8 +83,11 @@ def main(argv=None):
             db.ghi_nhat_ky_tab(conn, rid, nguon[0], "(cả file)", None, None, f"lỗi: {e}"[:500])
     db.ket_thuc_lan_chay(conn, rid, "lỗi" if loi else "xong", " | ".join(tom_tat + loi))
     db.don_nhat_ky(conn)
-    from . import xu_ly       # bước 2: làm lại bảng kết quả từ dữ liệu vừa đọc
+    from . import ghi_chua_xep, xu_ly       # bước 2: làm lại bảng kết quả từ dữ liệu vừa đọc
     xu_ly.chay(conn)
+    kq = ghi_chua_xep.chay_an_toan(conn)    # tab "Chưa xếp chuyến" của Sheet Theo dõi chuyến (lỗi chỉ ghi nhật ký)
+    if kq:
+        db.them_ghi_chu(conn, rid, kq)
     return 1 if loi else 0
 
 

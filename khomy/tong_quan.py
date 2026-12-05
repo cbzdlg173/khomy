@@ -103,3 +103,45 @@ def theo_ngay(dong):
     for d in dong:
         ma.setdefault(d["luc"].date(), set()).add(chuan(d["tracking"]))
     return [{"ngay": k, "n": len(v)} for k, v in sorted(ma.items(), reverse=True)]
+
+
+# ---------------- Tracking chưa đóng chuyến (bảng Tổng quan + tab "Chưa xếp chuyến" của Sheet Theo dõi chuyến) ----------------
+def chua_dong(conn, hom_nay=None):
+    """Dòng chưa đóng chuyến của mọi nguồn JEN và 7939 (HANA) đang bật, tồn lâu nhất lên đầu.
+    Trả (chưa về VN, đã về VN): mã có trong file "Hàng về VN" (ve_vn, đúng mã) tách sang danh sách thứ hai.
+    Gồm cả hàng 7939 đã giao Jen mà Jen chưa scan (Kho "7939 → Jen"): tồn tính từ ngày giao (cột ngày đóng).
+    Dòng không có NgayVeKho (vd kiện tách chưa có tracking gốc): tồn tính từ giờ repack 1 (nếu có).
+    Mỗi dòng: tracking, tracking_doi, track_dong, ngay_ve_kho, ve_kho_ngay (date), kho, so_ngay_ton, note, repack1,
+    nguon, kieu, giao (ngày giao Jen, chữ), [ngay_ve_vn, chuyen_vn]."""
+    from . import ve_vn
+    from .xu_ly_7939 import KHO_GIAO_JEN
+    with conn.cursor() as cur:
+        cur.execute("""SELECT k.tracking, k.tracking_doi, k.track_dong, k.ngay_ve_kho, k.ve_kho_ngay, k.kho,
+                              CASE WHEN k.kho = %s THEN k.dong_ngay ELSE k.ve_kho_ngay END AS tu_ngay,
+                              CASE WHEN k.kho = %s THEN k.ngay_dong ELSE '' END AS giao,
+                              k.note, k.repack1, n.ten AS nguon, n.kieu
+                       FROM ket_qua k JOIN nguon n ON n.id = k.nguon_id
+                       WHERE n.bat AND n.kieu IN ('JEN', 'HANA')
+                         AND (k.chuyen = 'Chưa xếp chuyến' OR k.kho = %s)
+                         AND k.note NOT LIKE 'Tracking đổi của%%'
+                       ORDER BY n.kieu <> 'JEN', k.nguon_id, k.stt""", (KHO_GIAO_JEN, KHO_GIAO_JEN, KHO_GIAO_JEN))
+        cols = [c.name for c in cur.description]
+        ds = [dict(zip(cols, r)) for r in cur.fetchall()]
+    vn = ve_vn.chi_muc(conn)
+    hom_nay = hom_nay or dt.datetime.now(VN).date()
+    for r in ds:
+        tu = r.pop("tu_ngay")
+        if tu is None and r["repack1"]:
+            d = doc_ngay(r["repack1"])
+            tu = d.date() if d else None
+        r["_tu"] = tu
+        r["so_ngay_ton"] = (hom_nay - tu).days if tu else None
+    ds.sort(key=lambda r: (r["_tu"] is None, r["_tu"] or hom_nay))  # sort ổn định: giữ thứ tự nguồn/stt
+    chua, da = [], []
+    for r in ds:
+        v = ve_vn.tim(vn, r["tracking"], r["tracking_doi"], "" if r["tracking"] else r["track_dong"])
+        if v:
+            da.append(r | {"ngay_ve_vn": f"{v[0]:%d/%m/%Y}" if v[0] else "", "chuyen_vn": v[1]})
+        else:
+            chua.append(r)
+    return chua, da

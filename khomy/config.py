@@ -16,3 +16,7 @@ GOOGLE_USER_TOKEN = os.environ.get("KHOMY_GOOGLE_USER_TOKEN", "/opt/khomy/secret
 TABS_PER_REQUEST = int(os.environ.get("KHOMY_TABS_PER_REQUEST", "8"))
 # Khóa cho API /api/tra (Apps Script gọi vào), nhiều khóa cách nhau bằng dấu phẩy. Gửi qua header X-API-Key.
 API_KEYS = [k.strip() for k in os.environ.get("KHOMY_API_KEYS", "").split(",") if k.strip()]
+# Tab "Chưa xếp chuyến" của Sheet "Theo dõi chuyến" (khomy.ghi_chua_xep): để trống = không ghi.
+# prod: tab "Chưa xếp chuyến"; staging: "Chưa xếp chuyến (test)".
+CHUA_XEP_SHEET = os.environ.get("KHOMY_CHUA_XEP_SHEET", "")
+CHUA_XEP_TAB = os.environ.get("KHOMY_CHUA_XEP_TAB", "")
