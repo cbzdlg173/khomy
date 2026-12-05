@@ -54,7 +54,7 @@ def du_lieu(conn, hom_nay=None):
             note.append(f"tồn {r['so_ngay_ton']} ngày")
         if r["note"]:
             note.append(r["note"])
-        if r["kho"] == KHO_GIAO_JEN:
+        if r["kho"] == KHO_GIAO_JEN and "Jen chưa scan" not in r["note"]:     # bước 2 thường đã ghi sẵn
             note.append("Jen chưa scan" + (f", giao {_ngay_ngan(r['giao'])}" if r["giao"] else ""))
         ra.append({"o": [r["tracking"] or r["track_dong"], ", ".join(note), r["ngay_ve_kho"], r["tracking_doi"], r["kho"]],
                    "ton": r["so_ngay_ton"], "ngay": r["ve_kho_ngay"], "jen": r["kieu"] == "JEN"})
