@@ -57,6 +57,9 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
 - **REPACK1** (repack2 hiện không có người làm, cột để trống): `[giờ, mã, loại hàng]`.
   - Gộp: dòng mã kiện ngắn (vd 10038, 9001) có loại hàng + các dòng ngay sau để trống loại hàng.
   - Tách: `<đuôi>-n` (vd 79477-1) sau dòng repack của tracking gốc; mỗi kiện một dòng.
+    Số kiện = số mã `-n` trong REPACK (chốt 05/12). Kiện chưa có trong tab chuyến nào → dòng của tracking gốc,
+    Note "Tách", Chuyến "Chưa xếp chuyến", track đóng chuyến = mã kiện, repack 1 = giờ repack kiện (vào bảng chưa đóng).
+    Tra: mã gốc → "tách 3 kiện – còn 1 kiện chưa xếp (662209-3)"; mã kiện → "kiện 3/3 của <gốc>".
 - **Tab chuyến** = tab có dòng V1, V2… (mở thùng). Giữ nguyên tên tab (51, V58(59)…). Dòng trống giờ → lấy giờ dòng trên, tô tím ô Ngày đóng. Bỏ dòng ghi chú cắt chuyến ("37KIEN 579.7KG", "18.35KG CIGAR"…).
 - **Khớp:** đúng mã (cả dạng 420+ZIP) → wm ngắn X76288 ↔ x76288E6952 (Note "wm") → đuôi số (mã ≤10 ký tự khớp đủ độ dài; mã dài phải trùng 10 số cuối; duy nhất, ngày về kho ≤ ngày đóng).
 - Không thấy trong kho Jen → tìm ở tab **SCAN** của file 7939 (Kho "7939 · Giao Tri", NgayVeKho = SCAN DAILY sớm nhất, Note "7939 chuyển sang <ngày Scan Giao Tri>", tô xanh dương). Tab kho "7939" của file Jen giữ tên "7939". Vẫn không thấy → "Không scan".
