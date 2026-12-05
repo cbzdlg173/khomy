@@ -236,7 +236,12 @@ def tra(conn, ds_ma, hom_nay=None):
 
 
 def _len_chuyen_7939(x, ds):
-    """ds: các dòng ket_qua file 7939 khớp mã, chuyến là tab chuyến 7939."""
+    """ds: các dòng ket_qua file 7939 khớp mã, chuyến là tab chuyến 7939.
+    Mã scan nhiều lượt: mỗi dòng chuyến chỉ giữ một lần (lượt scan sớm nhất, ds đã theo stt)."""
+    gom = {}
+    for r in ds:
+        gom.setdefault((r["chuyen"], r["ngay_dong"], r["track_dong"], r["thung"], r["note"]), r)
+    ds = list(gom.values())
     x["trang_thai"] = "Đã lên chuyến " + ", ".join(_duy_nhat(x7.ten_chuyen(r["chuyen"]) for r in ds))
     x["loai"], x["nguon"] = "da_dong", "Kho 7939 (chuyến)"
     x["dong"] = [{c: "" for c in COT} | {
