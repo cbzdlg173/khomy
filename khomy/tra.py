@@ -355,9 +355,9 @@ _NOTE_DA_XU_LY = ("Tách", "Gộp", "wm", "Không scan", NOTE_CHUYEN_7939, "Trac
 
 
 def _fedex_day_du(trk, ma):
-    """trk là mã vạch FedEx 34 số, khác mã đang tra (tra bằng 12 số cuối)."""
+    """Đang tra bằng 12 số FedEx và trk là mã vạch 34 số chứa nó -> Note hiện thêm mã 34 số."""
     k = xj.chuan(trk)
-    return xj.la_fedex34(k) and k != xj.chuan(ma)
+    return xj.la_fedex34(k) and k[-12:] == xj.chuan(ma)
 
 
 def hien_thi(x, hom_nay):
