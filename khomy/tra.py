@@ -316,7 +316,17 @@ def _o_kho_7939(x, ds):
     """ds: các dòng ket_qua 7939 khớp mã, chưa lên chuyến (chưa xếp / đã giao Jen mà Jen chưa scan)."""
     xa = dt.datetime(9999, 1, 1)
     r = min(ds, key=lambda r: xj.doc_ngay(r["ngay_ve_kho"]) or xa)
-    giao = next((g["ngay_dong"].split(" ")[0] for g in ds if g["kho"] == x7.KHO_GIAO_JEN and g["ngay_dong"]), "")
+    g = next((g for g in ds if g["kho"] == x7.KHO_GIAO_JEN and g["ngay_dong"]), None)
+    if g:          # đã quét Scan Giao Tri (giao Jen) mà Jen chưa scan: hàng không còn ở 7939 (chốt 05/12/2026)
+        giao = _ngay_ngan(g["ngay_dong"])
+        x["trang_thai"] = f"7939 đã giao Jen {giao} – Jen chưa scan, chưa đóng chuyến"
+        x["loai"], x["nguon"] = "hana", "Kho 7939 (SCAN)"
+        x["dong"] = [{c: "" for c in COT} | {
+            "tracking": r["tracking"], "note": f"7939 đã giao Jen {giao} – Jen chưa scan",
+            "ngay_ve_kho": r["ngay_ve_kho"], "tracking_doi": r["tracking_doi"], "kho": g["kho"], "chuyen": xj.CHUA_XEP,
+            "mau": "hana", "nguon": "Kho 7939 (SCAN)", "ve_kho_ngay": g["dong_ngay"]}]   # tồn tính từ ngày giao
+        return
+    giao = ""
     dang = f"Đang ở kho 7939 (scan {_ngay_ngan(r['ngay_ve_kho'])})" + (f", đã chuyển sang Jen {giao}" if giao else "")
     x["trang_thai"] = dang + ", chưa đóng chuyến"
     x["loai"], x["nguon"] = "hana", "Kho 7939 (SCAN)"

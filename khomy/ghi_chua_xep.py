@@ -5,16 +5,15 @@
 - A Tracking | B Note | C Ngayvekho | D Tracking đổi | E Kho (dòng 1 người dùng tự đặt, không đụng; tab chưa có thì tạo + tiêu đề).
   Dữ liệu = bảng "Tracking chưa đóng chuyến" của Tổng quan (tong_quan.chua_dong: Jen + 7939, bỏ đã về VN,
   bỏ "Tracking đổi của…"). Ngày về kho cũ nhất lên đầu. Mỗi lần: xóa A2:E và G:I rồi ghi lại.
-- Note: "tồn N ngày", note của bước 2 (Tách…), "Jen chưa scan, giao 30/11" (Kho "7939 → Jen").
+- Note: "tồn N ngày", note của bước 2 (Tách…); Kho "7939 → Jen": "7939 đã giao Jen 30/11 – Jen chưa scan", "tồn N ngày".
 - Cột C tô theo số ngày tồn: >30 đỏ nhạt, 8–30 cam nhạt.
-- G1 tổng, G2 giờ cập nhật, G4:I bảng Ngày về kho | Số tracking | Jen / 7939, dòng Tổng cuối.
+- G1 tổng, G2 giờ cập nhật (bảng tóm tắt theo ngày ở G4 bỏ 05/12/2026; G:I vẫn xóa sạch mỗi lần ghi).
 - Khóa cả tab (chỉ chủ file + bot sửa), mô tả KHOA.
 Lỗi Sheets API không làm hỏng lần đọc dữ liệu: chay_an_toan trả dòng ghi chú cho nhật ký.
 """
 import datetime as dt
 import json
 import logging
-from collections import Counter, OrderedDict
 
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
@@ -49,31 +48,19 @@ def du_lieu(conn, hom_nay=None):
     rows.sort(key=lambda r: ((r["ve_kho_ngay"] or r["_tu"]) is None, r["ve_kho_ngay"] or r["_tu"] or xa))
     ra = []
     for r in rows:
-        note = []
-        if r["so_ngay_ton"] is not None:
-            note.append(f"tồn {r['so_ngay_ton']} ngày")
-        if r["note"]:
-            note.append(r["note"])
-        if r["kho"] == KHO_GIAO_JEN and "Jen chưa scan" not in r["note"]:     # bước 2 thường đã ghi sẵn
-            note.append("Jen chưa scan" + (f", giao {_ngay_ngan(r['giao'])}" if r["giao"] else ""))
+        ton = [f"tồn {r['so_ngay_ton']} ngày"] if r["so_ngay_ton"] is not None else []
+        if r["kho"] == KHO_GIAO_JEN:            # đã giao Jen, Jen chưa scan: chỉ ghi giao + tồn (chốt 05/12/2026)
+            note = [f"7939 đã giao Jen {_ngay_ngan(r['giao'])} – Jen chưa scan" if r["giao"] else "7939 đã giao Jen – Jen chưa scan"] + ton
+        else:
+            note = ton + ([r["note"]] if r["note"] else [])
         ra.append({"o": [r["tracking"] or r["track_dong"], ", ".join(note), r["ngay_ve_kho"], r["tracking_doi"], r["kho"]],
                    "ton": r["so_ngay_ton"], "ngay": r["ve_kho_ngay"], "jen": r["kieu"] == "JEN"})
     return ra
 
 
-def tom_tat(ra):
-    """[(ngày 'dd/mm/yyyy' hoặc 'Không có ngày', số, 'jen / 7939')] theo ngày về kho, cũ nhất trên cùng."""
-    theo = OrderedDict()
-    for r in sorted(ra, key=lambda r: (r["ngay"] is None, r["ngay"] or dt.date.max)):
-        k = f"{r['ngay']:%d/%m/%Y}" if r["ngay"] else "Không có ngày"
-        theo.setdefault(k, Counter())["jen" if r["jen"] else "7939"] += 1
-    return [(k, c["jen"] + c["7939"], f"{c['jen']} / {c['7939']}") for k, c in theo.items()]
-
-
 def ghi(conn, sid, tab, bay=None):
     bay = bay or dt.datetime.now(VN)
     ra = du_lieu(conn, bay.date())
-    tt = tom_tat(ra)
     svc, bot = _bot()
     meta = _goi(svc.get(spreadsheetId=sid, fields="sheets(properties(sheetId,title,gridProperties),protectedRanges)"))
     sh = next((s for s in meta["sheets"] if s["properties"]["title"] == tab), None)
@@ -84,7 +71,7 @@ def ghi(conn, sid, tab, bay=None):
                                  body={"values": [TIEU_DE]}))
     sid_tab = sh["properties"]["sheetId"]
     luoi = sh["properties"].get("gridProperties", {})
-    can_dong = max(len(ra) + 1, len(tt) + 6)
+    can_dong = len(ra) + 1
     yc = []
     if luoi.get("rowCount", 1000) < can_dong:
         yc.append({"appendDimension": {"sheetId": sid_tab, "dimension": "ROWS", "length": can_dong - luoi["rowCount"]}})
@@ -97,10 +84,7 @@ def ghi(conn, sid, tab, bay=None):
     _goi(svc.values().batchClear(spreadsheetId=sid, body={"ranges": [_a1(tab, "A2:E"), _a1(tab, "G1:I")]}))
     gia_tri = [{"range": _a1(tab, f"A2:E{len(ra) + 1}"), "values": [r["o"] for r in ra]}] if ra else []
     gia_tri += [{"range": _a1(tab, "G1:G2"), "values": [[f"Tổng tồn: {len(ra)} tracking"],
-                                                        [f"Cập nhật lúc: {bay:%d/%m/%Y %H:%M}"]]},
-                {"range": _a1(tab, f"G4:I{len(tt) + 5}"),
-                 "values": [["Ngày về kho", "Số tracking", "Jen / 7939"]] + [list(x) for x in tt] +
-                           [["Tổng", len(ra), f"{sum(1 for r in ra if r['jen'])} / {sum(1 for r in ra if not r['jen'])}"]]}]
+                                                        [f"Cập nhật lúc: {bay:%d/%m/%Y %H:%M}"]]}]
     _goi(svc.values().batchUpdate(spreadsheetId=sid, body={"valueInputOption": "RAW", "data": gia_tri}))
 
     vung = lambda r0, r1, c0, c1: {"sheetId": sid_tab, "startRowIndex": r0, "endRowIndex": r1,
@@ -109,8 +93,7 @@ def ghi(conn, sid, tab, bay=None):
                                        "fields": "userEnteredFormat.textFormat.bold"}}
     yc = [{"repeatCell": {"range": vung(1, so_dong, 2, 3), "cell": {"userEnteredFormat": {}},
                           "fields": "userEnteredFormat.backgroundColor"}},
-          dam(vung(0, so_dong, 6, 9), False), dam(vung(0, 1, 6, 7), True), dam(vung(3, 4, 6, 9), True),
-          dam(vung(len(tt) + 4, len(tt) + 5, 6, 9), True)]
+          dam(vung(0, so_dong, 6, 9), False), dam(vung(0, 1, 6, 7), True)]
     if ra:
         yc.append({"updateCells": {"range": vung(1, len(ra) + 1, 2, 3), "fields": "userEnteredFormat.backgroundColor",
                                    "rows": [{"values": [{"userEnteredFormat": (

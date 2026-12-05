@@ -114,7 +114,8 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
 - Ghi sau mỗi lần `khomy.ingest` (timer + Chạy ngay), bằng bot (quyền ghi `spreadsheets`); chạy tay `python -m khomy.ghi_chua_xep`.
   Bật bằng `.env`: `KHOMY_CHUA_XEP_SHEET` (id file) + `KHOMY_CHUA_XEP_TAB` (nháy kép). prod: file thật, tab "Chưa xếp chuyến"; staging: file riêng "Theo dõi chuyến (test)" `1wJscG-lAacxS7jgCoywb8BXIhPEf2-E1kJFBa_b6d3Y` (KHÔNG ghi file thật).
 - Dữ liệu = `tong_quan.chua_dong()[0]` (cùng bảng Tổng quan, bỏ đã về VN), sắp ngày về kho cũ nhất lên đầu; xóa A2:E + G:I rồi ghi lại, không đụng dòng 1.
-  Note: "tồn N ngày", note bước 2. C tô >30 ngày đỏ nhạt, 8–30 cam nhạt. G1 tổng, G2 giờ cập nhật, G4:I Ngày về kho | Số tracking | Jen / 7939 + Tổng.
+  Note: "tồn N ngày", note bước 2; Kho "7939 → Jen" chỉ "7939 đã giao Jen 30/11 – Jen chưa scan" + "tồn N ngày" (Tra cũng vậy, bỏ
+  "Đang ở kho 7939"). C tô >30 ngày đỏ nhạt, 8–30 cam nhạt. Chỉ G1 tổng, G2 giờ cập nhật (bảng tóm tắt G4 bỏ; G:I xóa sạch mỗi lần).
   Khóa tab (mô tả "khomy: tab chưa xếp chuyến…", editors = bot; chủ file luôn sửa được). Lỗi → chỉ nối vào `lan_chay.ghi_chu`.
 
 ## Bước 4 – API tra + tab "Tra" (`khomy/tra.py`, `apps_script/tra_tracking.gs`, chốt 05/12/2026)
