@@ -18,7 +18,7 @@ var khomyTra_SO_COT = 11;                              // B→L
 var khomyTra_COT_CU = 14;                              // bản cũ dùng tới cột N: xóa sạch khi làm lại tiêu đề
 var khomyTra_LO = 2000;                                // tối đa mã mỗi lần gọi API
 var khomyTra_MAU = {                                   // màu cột Trạng thái (theo hien_thi.mau của API)
-  da_dong: '#c6efce', chua_xep: '#ffd8a8', khong_thay: '#f4a6a6', loi: '#e0e0e0'
+  da_dong: '#c6efce', chua_xep: '#ffd8a8', noname: '#e1d5f5', khong_thay: '#f4a6a6', loi: '#e0e0e0'
 };
 var khomyTra_MUI_GIO = 'Asia/Ho_Chi_Minh';
 

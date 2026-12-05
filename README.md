@@ -247,9 +247,11 @@ Các trang:
      Mã đã có chuyến Jen trong ket_qua thì vẫn lấy chuyến Jen.
   3. Tab SCAN của Hana → "Đang ở kho Hana (scan 24/09), chưa đóng chuyến".
   4. Dòng kho đã xóa: xóa khỏi tab chuyến Hana vẫn báo đã lên chuyến Hana; còn lại "Không tìm thấy (kho đã xóa khỏi tab …)".
-- Mỗi mã trả `trang_thai`, `loai` (da_dong / tach / chua_xep / hana / khong_scan / khong_thay), `nguon`, `dong`
+  5. Vẫn không thấy → tab **VN** của các file NONAME đang bật (cột B, C), chỉ khớp **đúng mã** (cả 420+ZIP, không
+     khớp đuôi số / wm) → "Ở noname", Note "NONAME 2026 – tab VN dòng 441" (số dòng thật trên sheet), NgayVeKho = cột A.
+- Mỗi mã trả `trang_thai`, `loai` (da_dong / tach / chua_xep / hana / khong_scan / noname / khong_thay), `nguon`, `dong`
   (các dòng ket_qua) và `hien_thi` (các cột tab Tra, xem dưới). POST trả đúng thứ tự mã gửi lên, kể cả ô trống.
-- Chỉ mục khớp nhớ trong web, dựng lại khi `ket_qua_tong.luc` hoặc dữ liệu Hana đổi.
+- Chỉ mục khớp nhớ trong web, dựng lại khi `ket_qua_tong.luc` hoặc dữ liệu Hana / NONAME đổi.
 
 **Tạo key** (staging và prod dùng 2 key khác nhau):
 
@@ -276,9 +278,10 @@ Người có quyền sửa file "Theo dõi chuyến" dán tracking vào cột A 
 A Mã tra | B Trạng thái | C Note | D NgayVeKho | E Kho | F Chuyến | G Ngày đóng chuyến | H track đóng chuyến |
 I repack 1 | J Thùng | K noname | L Cập nhật lúc (giờ tra)
 
-- B chỉ 3 giá trị: **Đã đóng chuyến** (xanh lá; cả Jen, Hana, tách, gộp, Không scan đã lên chuyến),
+- B chỉ 4 giá trị: **Đã đóng chuyến** (xanh lá; cả Jen, Hana, tách, gộp, Không scan đã lên chuyến),
   **Chưa xếp chuyến** (cam; gồm hàng đang ở kho Hana chưa lên chuyến; tách/2 kho mà còn kiện chưa xếp cũng vào đây),
-  **Không tìm thấy** (đỏ).
+  **Ở noname** (tím nhạt; chỉ có ở tab VN file NONAME: C "NONAME 2026 – tab VN dòng 441", D = ngày giờ cột A,
+  E "Noname"; nhiều dòng thì mỗi dòng một dòng trong ô), **Không tìm thấy** (đỏ).
 - C Note: mọi chi tiết, mỗi ý một dòng: mã cặp (tra mã chính → mã đổi / tracking phụ, tra mã đổi → mã chính;
   tra bằng đuôi/wm/thiếu 420 → mã đầy đủ), "tồn N ngày", "tách 3 kiện", "gộp kiện 10038", "wm", "Không scan",
   "Đang ở kho Hana (scan 24/09)", "kho đã xóa ngày …", "cũng có ở VMC 8/2026".
