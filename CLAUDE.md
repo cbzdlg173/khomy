@@ -98,6 +98,14 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
   Mã đã về VN (`ve_vn`) tách sang bảng riêng "Đã về VN nhưng kho chưa scan chuyến" (`/api/tong-quan/ve-vn-chua-scan[?tai=1]`).
 - API: `/api/tong-quan`, `/api/tong-quan/scan?nguon_id=&ngay=YYYY-MM-DD[&tai=1]`, `/api/tong-quan/chua-dong[?tai=1]`.
 
+## Tab "Chưa xếp chuyến" của Sheet Theo dõi chuyến (`khomy/ghi_chua_xep.py`, chốt 05/12/2026)
+
+- Ghi sau mỗi lần `khomy.ingest` (timer + Chạy ngay), bằng bot (quyền ghi `spreadsheets`); chạy tay `python -m khomy.ghi_chua_xep`.
+  Bật bằng `.env`: `KHOMY_CHUA_XEP_SHEET` (id file) + `KHOMY_CHUA_XEP_TAB` (prod "Chưa xếp chuyến", staging "Chưa xếp chuyến (test)", có nháy kép).
+- Dữ liệu = `tong_quan.chua_dong()[0]` (cùng bảng Tổng quan, bỏ đã về VN), sắp ngày về kho cũ nhất lên đầu; xóa A2:E + G:I rồi ghi lại, không đụng dòng 1.
+  Note: "tồn N ngày", note bước 2. C tô >30 ngày đỏ nhạt, 8–30 cam nhạt. G1 tổng, G2 giờ cập nhật, G4:I Ngày về kho | Số tracking | Jen / 7939 + Tổng.
+  Khóa tab (mô tả "khomy: tab chưa xếp chuyến…", editors = bot; chủ file luôn sửa được). Lỗi → chỉ nối vào `lan_chay.ghi_chu`.
+
 ## Bước 4 – API tra + tab "Tra" (`khomy/tra.py`, `apps_script/tra_tracking.gs`, chốt 05/12/2026)
 
 - `GET/POST /api/tra` (≤2000 mã), header `X-API-Key`, key ở `KHOMY_API_KEYS` (.env; staging và prod khác key). Không hỏi mật khẩu web.
