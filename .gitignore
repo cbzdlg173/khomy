@@ -6,3 +6,5 @@ __pycache__/
 *.log
 client_secret*.json
 *_token.json
+
+.claude/settings.local.json
