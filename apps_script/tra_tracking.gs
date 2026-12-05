@@ -96,7 +96,7 @@ function khomyTra_caiDat() {
   });
   ScriptApp.newTrigger('khomyTra_khiSua').forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
 
-  khomyTra_tab_(true);
+  khomyTra_tab_(true).getRange('A2:A').setNumberFormat('@');   // văn bản thuần: dán bình thường không bị 9.4E+21
   try {
     var kq = khomyTra_goiApi_(['TEST']);
     ui.alert('Đã lưu cài đặt và cài trigger.\nKết nối API OK, dữ liệu cập nhật lúc ' +
@@ -135,7 +135,7 @@ function khomyTra_khiSua(e) {
   try {
     for (var a = r0; a <= r1; a += khomyTra_LO) {
       var n = Math.min(khomyTra_LO, r1 - a + 1);
-      khomyTra_traVaGhi_(sh, a, sh.getRange(a, 1, n, 1).getDisplayValues().map(function (x) { return x[0]; }));
+      khomyTra_traVaGhi_(sh, a, khomyTra_docCotA_(sh, a, n));
     }
   } finally {
     lock.releaseLock();
@@ -150,7 +150,7 @@ function khomyTra_traLaiTatCa() {
   if (cuoi < 2) return;
   for (var a = 2; a <= cuoi; a += khomyTra_LO) {
     var n = Math.min(khomyTra_LO, cuoi - a + 1);
-    khomyTra_traVaGhi_(sh, a, sh.getRange(a, 1, n, 1).getDisplayValues().map(function (x) { return x[0]; }));
+    khomyTra_traVaGhi_(sh, a, khomyTra_docCotA_(sh, a, n));
   }
   SpreadsheetApp.getActive().toast('Đã tra lại ' + (cuoi - 1) + ' dòng.', 'Kho Mỹ');
 }
@@ -164,6 +164,21 @@ function khomyTra_xoaKetQua() {
 
 
 // ---------------- lõi: gọi API, ghi B→N ----------------
+/** Đọc cột A. Ô đã bị Sheets đổi thành số lớn (mất chữ số, vd 9.4E+21) -> trả {loi} để báo dán lại. */
+function khomyTra_docCotA_(sh, r0, n) {
+  var rg = sh.getRange(r0, 1, n, 1), v = rg.getValues(), hien = rg.getDisplayValues(), hong = false;
+  var ra = v.map(function (x, i) {
+    if (typeof x[0] === 'number') {
+      if (Number.isSafeInteger(x[0])) return String(x[0]);
+      hong = true;
+      return {loi: 'Lỗi: Sheets đã đổi mã thành số (' + hien[i][0] + '), mất chữ số. Dán lại mã này.'};
+    }
+    return String(x[0]);
+  });
+  if (hong) rg.setNumberFormat('@');   // để lần dán lại giữ nguyên văn bản
+  return ra;
+}
+
 function khomyTra_goiApi_(ds) {
   var pr = PropertiesService.getUserProperties();
   var url = pr.getProperty('KHOMY_URL'), key = pr.getProperty('KHOMY_KEY');
@@ -183,10 +198,11 @@ function khomyTra_ngayGio_(iso) {
 }
 
 /** Tra các mã ở cột A (từ dòng r0) rồi ghi B→N; ô A trống thì xóa kết quả dòng đó. */
-function khomyTra_traVaGhi_(sh, r0, ma) {
-  var n = ma.length, out = [], nen = [];
+function khomyTra_traVaGhi_(sh, r0, cotA) {
+  var n = cotA.length, out = [], nen = [];
+  var ma = cotA.map(function (x) { return typeof x === 'string' ? x : ''; });   // ô lỗi: gửi rỗng
   var vung = sh.getRange(r0, 2, n, khomyTra_SO_COT);
-  if (!ma.some(function (m) { return String(m).trim(); })) {
+  if (!ma.some(function (m) { return m.trim(); }) && cotA.every(function (x) { return typeof x === 'string'; })) {
     vung.clearContent().setBackground(null);
     return;
   }
@@ -196,14 +212,20 @@ function khomyTra_traVaGhi_(sh, r0, ma) {
     kq = khomyTra_goiApi_(ma);
   } catch (e) {
     for (var i = 0; i < n; i++) {
-      var trong = !String(ma[i]).trim();
-      out.push(khomyTra_dongTrong_(trong ? '' : 'Lỗi: ' + e.message, trong ? '' : bay));
+      var trong = !ma[i].trim() && typeof cotA[i] === 'string';
+      var thongBao = typeof cotA[i] === 'string' ? 'Lỗi: ' + e.message : cotA[i].loi;
+      out.push(khomyTra_dongTrong_(trong ? '' : thongBao, trong ? '' : bay));
       nen.push(khomyTra_nenDong_(trong ? null : khomyTra_MAU.loi));
     }
     vung.setNumberFormat('@').setValues(out).setBackgrounds(nen);
     return;
   }
-  kq.ket_qua.forEach(function (x) {
+  kq.ket_qua.forEach(function (x, i) {
+    if (typeof cotA[i] !== 'string') {
+      out.push(khomyTra_dongTrong_(cotA[i].loi, bay));
+      nen.push(khomyTra_nenDong_(khomyTra_MAU.khong_thay));
+      return;
+    }
     if (!x.ma || !String(x.ma).trim()) {
       out.push(khomyTra_dongTrong_('', ''));
       nen.push(khomyTra_nenDong_(null));
