@@ -328,7 +328,12 @@ def hien_thi(x, hom_nay):
         note += [c for c in cap if not (xj.cac_khoa(c) & k_ma)]
     tach = [r for r in rows if r["cach_khop"] == "tach"]
     if tach:
-        note.append(f"tách {len(tach)} kiện")
+        con = sum(1 for r in tach if r["chuyen"] == xj.CHUA_XEP)
+        note.append(f"tách {len(tach)} kiện" + (f" – còn {con} kiện chưa xếp" if con else ""))
+    elif len(rows) > 1:                          # vd cùng mã scan ở 2 kho: một kiện đã đi, một kiện còn
+        con = sum(1 for r in rows if r["chuyen"] == xj.CHUA_XEP)
+        if 0 < con < len(rows):
+            note.append(f"{len(rows)} kiện – còn {con} kiện chưa xếp")
     for r in rows:
         if r["cach_khop"] == "gop":
             note.append(f"gộp kiện {r['track_dong']}" if r["track_dong"] else "gộp")
