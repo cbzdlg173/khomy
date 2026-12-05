@@ -16,6 +16,7 @@ Nguồn tra, theo thứ tự:
 Chỉ mục giữ trong bộ nhớ, dựng lại khi ket_qua_tong / dữ liệu thô 7939 / NONAME đổi.
 """
 import datetime as dt
+from collections import Counter
 import logging
 import re
 import time
@@ -257,7 +258,15 @@ def tra(conn, ds_ma, hom_nay=None):
     vn = ve_vn.chi_muc(conn)
     for x in nho.values():
         if xj.chuan(x["ma"]):
+            # từng kiện tách: mã kiện (track_dong) có trong file Hàng về VN -> kiện đó đã về VN
+            tach = [r for r in x["dong"] if r["cach_khop"] == "tach" and not r["note"].startswith(DOI)]
+            for r in tach:
+                kv = ve_vn.tim(vn, r["track_dong"])
+                if kv:
+                    r["ve_vn"] = kv
             v = ve_vn.tim(vn, x["ma"], *[m for r in x["dong"] for m in (r["tracking"], r["tracking_doi"])])
+            if not v and tach and all(r.get("ve_vn") for r in tach):      # mọi kiện đã về VN
+                v = max((r["ve_vn"] for r in tach), key=lambda t: t[0] or dt.date.min)
             if v:
                 x["ve_vn"] = {"ngay": v[0], "chuyen": v[1], "ma": v[2]}
                 x["loai_kho"], x["loai"] = x["loai"], "ve_vn"
@@ -354,6 +363,15 @@ NOTE_CHUYEN_7939 = "Chuyến 7939"
 _NOTE_DA_XU_LY = ("Tách", "Gộp", "wm", "Không scan", NOTE_CHUYEN_7939, "Tracking đổi của")
 
 
+def _scan_nham(tach):
+    """Kiện tách bị scan trùng trong tab chuyến mà có kiện cùng mã gốc không được scan ->
+    "23931-1 scan 2 lần, 23931-2 không scan – có thể kho scan nhầm"."""
+    len_ = Counter(xj.hien_thi(r["track_dong"]) for r in tach if r["chuyen"] != xj.CHUA_XEP)
+    trung = [f"{k} scan {n} lần" for k, n in len_.items() if n > 1]
+    thieu = _duy_nhat(f"{xj.hien_thi(r['track_dong'])} không scan" for r in tach if r["chuyen"] == xj.CHUA_XEP)
+    return ", ".join(trung + thieu) + " – có thể kho scan nhầm" if trung and thieu else ""
+
+
 def _fedex_day_du(trk, ma):
     """Đang tra bằng 12 số FedEx và trk là mã vạch 34 số chứa nó -> Note hiện thêm mã 34 số."""
     k = xj.chuan(trk)
@@ -370,7 +388,7 @@ def hien_thi(x, hom_nay):
     loai = x.get("loai_kho", x["loai"])
     if loai in ("khong_thay", "noname"):
         tt = loai
-    elif loai == "hana" or any(r["chuyen"] == xj.CHUA_XEP for r in rows):
+    elif loai == "hana" or any(r["chuyen"] == xj.CHUA_XEP and not r.get("ve_vn") for r in rows):
         tt = "chua_xep"
     else:
         tt = "da_dong"
@@ -400,12 +418,18 @@ def hien_thi(x, hom_nay):
             note.append(r["tracking"])          # tra 12 số FedEx khớp mã vạch 34 số -> vẫn hiện mã đầy đủ
     tach = [r for r in rows if r["cach_khop"] == "tach" and not r["note"].startswith("Tracking đổi của ")]
     if tach and not kien:
-        chua = _duy_nhat(r["track_dong"] for r in tach if r["chuyen"] == xj.CHUA_XEP)
+        chua = _duy_nhat(r["track_dong"] for r in tach if r["chuyen"] == xj.CHUA_XEP and not r.get("ve_vn"))
         so = len({xj.chuan(r["track_dong"]) for r in tach})          # kiện ở 2 dòng chuyến vẫn tính 1
         note.append(f"tách {so} kiện" +
                     (f" – còn {len(chua)} kiện chưa xếp ({', '.join(chua)})" if chua else ""))
+        for r in tach:                           # kiện kho chưa scan chuyến nhưng đã về VN
+            if r["chuyen"] == xj.CHUA_XEP and r.get("ve_vn"):
+                note.append(f"{r['track_dong']} {ve_vn.note(r['ve_vn'])} (kho chưa scan chuyến)")
+        canh_bao = _scan_nham(tach)
+        if canh_bao:
+            note.append(canh_bao)
     elif len(rows) > 1:                          # vd cùng mã scan ở 2 kho: một kiện đã đi, một kiện còn
-        con = sum(1 for r in rows if r["chuyen"] == xj.CHUA_XEP)
+        con = sum(1 for r in rows if r["chuyen"] == xj.CHUA_XEP and not r.get("ve_vn"))
         if 0 < con < len(rows):
             note.append(f"{len(rows)} kiện – còn {con} kiện chưa xếp")
     for r in rows:
@@ -417,7 +441,7 @@ def hien_thi(x, hom_nay):
             note.append("Không scan")
         elif r["note"] and r["note"] != xj.NOTE_7939_JEN and not r["note"].startswith(_NOTE_DA_XU_LY):
             note.append(r["note"])               # vd "7939 chuyển sang 03/12"
-        if r["chuyen"] == xj.CHUA_XEP and r.get("ve_kho_ngay"):
+        if r["chuyen"] == xj.CHUA_XEP and r.get("ve_kho_ngay") and not r.get("ve_vn") and not x.get("ve_vn"):
             note.append(f"tồn {(hom_nay - r['ve_kho_ngay']).days} ngày")
     note += x.get("_them", [])
     note += [f"cũng có ở {n}" for n in x["cung_co_o"]]

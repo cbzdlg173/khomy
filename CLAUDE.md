@@ -117,6 +117,9 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
   "Hàng về VN" (Sheet1: A ngày yyyy-mm-dd, C chuyến "V65+H6- 7121", D TRACKING; chỉ dữ liệu 2026; khớp cac_khoa, không đuôi;
   ngày trống/sai dạng → ngày sớm nhất cùng chuyến; nhiều lượt → mới nhất). Note "về VN 26/11/2026 – V65+H6"
   (+ "kho chưa scan chuyến" nếu trước đó Chưa xếp / Không tìm thấy / Ở noname); loai cũ giữ ở `loai_kho`.
+  Từng kiện tách xét riêng theo mã kiện (track_dong): kiện đã về VN không tính chưa xếp, không ghi "tồn", không vào danh sách
+  chưa xếp / tab Chưa xếp chuyến; mã gốc = "Đã về VN" khi mọi kiện về VN. Kiện scan trùng + kiện cùng gốc không scan →
+  Note "23931-1 scan 2 lần, 23931-2 không scan – có thể kho scan nhầm" (chốt 05/12/2026).
 - `loai`: ve_vn / da_dong / tach / chua_xep / hana / khong_scan / noname / khong_thay. Chỉ mục nhớ trong web, dựng lại khi `ket_qua_tong.luc`/raw 7939/raw NONAME đổi.
 - Apps Script `tra_tracking.gs` là script DUY NHẤT trong dự án của Sheet "Theo dõi chuyến" (`1z5Sd3JWC5Pks5OnTyX_ZVvJPUvGlmKcGhvXPaLgvxts`;
   bản 13 / Mã.gs bỏ 05/12/2026): tự có `onOpen` (menu Kho Mỹ), không onEdit đơn giản, tên khác tiền tố `khomyTra_`.
