@@ -52,12 +52,16 @@ CREATE TABLE IF NOT EXISTS lan_chay_tab (
     PRIMARY KEY (lan_chay_id, nguon_id, tab)
 );
 
--- 4 nguồn hiện tại
-INSERT INTO nguon (ten, kieu, spreadsheet_id, tu_ngay, ghi_chu) VALUES
- ('Tổng hợp kho c Jen',    'JEN',    '10nNYK3wdl_pgPc03qE-r2UDbORwV0YZeetLxZqUrgR0', NULL, 'File gom, tab TONG_HOP (cột A = tab gốc)'),
- ('Tổng hợp noname c Jen', 'NONAME', '18hVAvpv9Uf8u7VpzvEAA7Rsfv_vTIVjdS46DT6zKrSI', NULL, 'File gom, tab TONG_HOP'),
- ('Kho Hana 7939',         'HANA',   '1Dy_3YgTZIItOy3KtRKvxlpF6ozI6-aIa-s1qDM6yLgM', NULL, 'File gốc 2026 TYSON 7939'),
- ('Hàng về VN',            'VN',     '15_-jRWQG5zVMQLdLtgG7zcz2zJFqmpuxXG_jOZA5zEE', '2026-08-01', 'Ngày cột A lưu dạng yyyy-mm-dd')
+-- 4 nguồn ban đầu: CHỈ seed khi bảng nguon đang rỗng (DB mới). Không xét theo tên, vì nguồn đổi tên
+-- (vd "Kho Hana 7939" → "7939") hay "Thay file mới" sẽ bị seed tạo lại mỗi lần deploy.
+INSERT INTO nguon (ten, kieu, spreadsheet_id, tu_ngay, ghi_chu)
+SELECT * FROM (VALUES
+ ('Tổng hợp kho c Jen',    'JEN',    '10nNYK3wdl_pgPc03qE-r2UDbORwV0YZeetLxZqUrgR0', NULL::date, 'File gom, tab TONG_HOP (cột A = tab gốc)'),
+ ('Tổng hợp noname c Jen', 'NONAME', '18hVAvpv9Uf8u7VpzvEAA7Rsfv_vTIVjdS46DT6zKrSI', NULL::date, 'File gom, tab TONG_HOP'),
+ ('Kho Hana 7939',         'HANA',   '1Dy_3YgTZIItOy3KtRKvxlpF6ozI6-aIa-s1qDM6yLgM', NULL::date, 'File gốc 2026 TYSON 7939'),
+ ('Hàng về VN',            'VN',     '15_-jRWQG5zVMQLdLtgG7zcz2zJFqmpuxXG_jOZA5zEE', '2026-08-01'::date, 'Ngày cột A lưu dạng yyyy-mm-dd')
+) AS v(ten, kieu, spreadsheet_id, tu_ngay, ghi_chu)
+WHERE NOT EXISTS (SELECT 1 FROM nguon)
 ON CONFLICT (ten) DO NOTHING;
 
 -- Xem nhanh: mỗi nguồn có bao nhiêu tab/dòng, cập nhật lúc nào
