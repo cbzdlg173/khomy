@@ -157,16 +157,31 @@ TIEU_DE_CD = ["Tracking", "Tracking đổi", "NgayVeKho", "Kho", "Số ngày t�
 
 async def tq_chua_dong(req):
     """Tracking chưa đóng chuyến của mọi nguồn JEN và 7939 (HANA) đang bật, tồn lâu nhất lên đầu (?tai=1 để tải Excel).
-    Gồm cả hàng 7939 đã giao Jen mà Jen chưa scan (Kho "7939 → Jen"): tồn tính từ ngày giao (cột ngày đóng)."""
-    rows = q("""SELECT k.tracking, k.tracking_doi, k.ngay_ve_kho, k.kho,
-                       ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - t.tu_ngay) AS so_ngay_ton,
-                       k.note, k.repack1, n.ten AS nguon
-                FROM ket_qua k JOIN nguon n ON n.id = k.nguon_id
-                CROSS JOIN LATERAL (SELECT CASE WHEN k.kho = %s THEN k.dong_ngay ELSE k.ve_kho_ngay END AS tu_ngay) t
-                WHERE n.bat AND n.kieu IN ('JEN', 'HANA')
-                  AND (k.chuyen = 'Chưa xếp chuyến' OR k.kho = %s)
-                  AND k.note NOT LIKE 'Tracking đổi của%%'
-                ORDER BY t.tu_ngay NULLS LAST, n.kieu <> 'JEN', k.nguon_id, k.stt""", (KHO_GIAO_JEN, KHO_GIAO_JEN))
+    Gồm cả hàng 7939 đã giao Jen mà Jen chưa scan (Kho "7939 → Jen"): tồn tính từ ngày giao (cột ngày đóng).
+    Dòng không có NgayVeKho (vd kiện tách chưa có tracking gốc): tồn tính từ giờ repack 1 (nếu có)."""
+    from .xu_ly_jen import doc_ngay
+    ds = q("""SELECT k.tracking, k.tracking_doi, k.ngay_ve_kho, k.kho,
+                     CASE WHEN k.kho = %s THEN k.dong_ngay ELSE k.ve_kho_ngay END AS tu_ngay,
+                     k.note, k.repack1, n.ten AS nguon
+              FROM ket_qua k JOIN nguon n ON n.id = k.nguon_id
+              WHERE n.bat AND n.kieu IN ('JEN', 'HANA')
+                AND (k.chuyen = 'Chưa xếp chuyến' OR k.kho = %s)
+                AND k.note NOT LIKE 'Tracking đổi của%%'
+              ORDER BY n.kieu <> 'JEN', k.nguon_id, k.stt""", (KHO_GIAO_JEN, KHO_GIAO_JEN))
+    hom_nay = dt.datetime.now(VN).date()
+    for r in ds:
+        tu = r.pop("tu_ngay")
+        if tu is None and r["repack1"]:
+            d = doc_ngay(r["repack1"])
+            tu = d.date() if d else None
+        r["_tu"] = tu
+    ds.sort(key=lambda r: (r["_tu"] is None, r["_tu"] or hom_nay))  # sort ổn định: giữ thứ tự nguồn/stt
+    rows = []
+    for r in ds:
+        tu = r.pop("_tu")
+        rows.append({"tracking": r["tracking"], "tracking_doi": r["tracking_doi"], "ngay_ve_kho": r["ngay_ve_kho"],
+                     "kho": r["kho"], "so_ngay_ton": (hom_nay - tu).days if tu else None,
+                     "note": r["note"], "repack1": r["repack1"], "nguon": r["nguon"]})
     if req.query_params.get("tai"):
         return _excel(f"chua_dong_chuyen_{dt.datetime.now(VN):%Y%m%d}", TIEU_DE_CD,
                       [list(r.values()) for r in rows], (36, 36, 20, 11, 11, 24, 20, 16))
