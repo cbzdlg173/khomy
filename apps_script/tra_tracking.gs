@@ -10,15 +10,14 @@
  */
 
 var khomyTra_TAB = 'Tra';
-var khomyTra_TIEU_DE = ['Tracking', 'Trạng thái', 'Tracking', 'Note', 'NgayVeKho', 'Tracking đổi', 'Kho',
-  'Chuyến', 'Ngày đóng chuyến', 'track đóng chuyến', 'repack 1', 'Thùng', 'noname', 'Cập nhật lúc'];
-var khomyTra_COT_API = ['tracking', 'note', 'ngay_ve_kho', 'tracking_doi', 'kho', 'chuyen', 'ngay_dong',
-  'track_dong', 'repack1', 'thung', 'noname'];          // cột C→M
-var khomyTra_SO_COT = 13;                              // B→N
+var khomyTra_TIEU_DE = ['Mã tra', 'Trạng thái', 'Note', 'NgayVeKho', 'Kho', 'Chuyến', 'Ngày đóng chuyến',
+  'repack 1', 'Thùng', 'noname', 'Cập nhật lúc'];
+var khomyTra_COT_API = ['note', 'ngay_ve_kho', 'kho', 'chuyen', 'ngay_dong', 'repack1', 'thung', 'noname'];  // C→J
+var khomyTra_SO_COT = 10;                              // B→K
+var khomyTra_COT_CU = 14;                              // bản cũ dùng tới cột N: xóa sạch khi làm lại tiêu đề
 var khomyTra_LO = 2000;                                // tối đa mã mỗi lần gọi API
-var khomyTra_MAU = {
-  da_dong: '#c6efce', tach: '#c6efce', chua_xep: '#ffd8a8', hana: '#cfe2ff',
-  khong_scan: '#fadbe6', khong_thay: '#f4a6a6', loi: '#e0e0e0'
+var khomyTra_MAU = {                                   // màu cột Trạng thái (theo hien_thi.mau của API)
+  da_dong: '#c6efce', chua_xep: '#ffd8a8', khong_thay: '#f4a6a6', loi: '#e0e0e0'
 };
 var khomyTra_MUI_GIO = 'Asia/Ho_Chi_Minh';
 
@@ -37,6 +36,7 @@ function khomyTra_themMenu() {
   SpreadsheetApp.getUi().createMenu('Kho Mỹ')
     .addItem('Tra lại tất cả', 'khomyTra_traLaiTatCa')
     .addItem('Xóa kết quả', 'khomyTra_xoaKetQua')
+    .addItem('Làm lại tiêu đề + tra lại tất cả', 'khomyTra_lamLaiTieuDe')
     .addSeparator()
     .addItem('Cài đặt (URL, key, trigger)', 'khomyTra_caiDat')
     .addItem('Cài bảo vệ tab Tra', 'khomyTra_caiBaoVe')
@@ -159,7 +159,22 @@ function khomyTra_xoaKetQua() {
   khomyTra_laChu_();
   var sh = khomyTra_tab_(true), cuoi = sh.getLastRow();
   if (cuoi < 2) return;
-  sh.getRange(2, 2, cuoi - 1, khomyTra_SO_COT).clearContent().setBackground(null);
+  var rong = Math.max(khomyTra_COT_CU, sh.getLastColumn()) - 1;
+  sh.getRange(2, 2, cuoi - 1, rong).clearContent().setBackground(null);
+}
+
+/** Đổi sang thứ tự cột mới: ghi lại dòng tiêu đề, xóa sạch kết quả cũ (tới cột N), rồi tra lại tất cả. */
+function khomyTra_lamLaiTieuDe() {
+  khomyTra_laChu_();
+  var sh = khomyTra_tab_(true);
+  var rong = Math.max(khomyTra_COT_CU, sh.getLastColumn());
+  sh.getRange(1, 2, 1, rong - 1).clearContent();
+  sh.getRange(1, 1, 1, khomyTra_TIEU_DE.length).setValues([khomyTra_TIEU_DE]).setFontWeight('bold');
+  sh.setFrozenRows(1);
+  var cuoi = sh.getLastRow();
+  if (cuoi >= 2) sh.getRange(2, 2, cuoi - 1, rong - 1).clearContent().setBackground(null);
+  sh.getRange('A2:A').setNumberFormat('@');
+  khomyTra_traLaiTatCa();
 }
 
 
@@ -231,13 +246,17 @@ function khomyTra_traVaGhi_(sh, r0, cotA) {
       nen.push(khomyTra_nenDong_(null));
       return;
     }
-    var hang = [x.trang_thai + (x.cung_co_o && x.cung_co_o.length ? ' (cũng có ở ' + x.cung_co_o.join(', ') + ')' : '')];
-    khomyTra_COT_API.forEach(function (c) {
-      hang.push((x.dong || []).map(function (d) { return d[c] || ''; }).join('\n').replace(/^\n+$/, ''));
-    });
+    var h = x.hien_thi;
+    if (!h) {                                          // server chưa cập nhật bản có hien_thi
+      out.push(khomyTra_dongTrong_('Lỗi: API cũ, cần cập nhật server khomy', bay));
+      nen.push(khomyTra_nenDong_(khomyTra_MAU.loi));
+      return;
+    }
+    var hang = [h.trang_thai];
+    khomyTra_COT_API.forEach(function (c) { hang.push(h[c] || ''); });
     hang.push(bay);
     out.push(hang);
-    nen.push(khomyTra_nenDong_(khomyTra_MAU[x.loai] || null));
+    nen.push(khomyTra_nenDong_(khomyTra_MAU[h.mau] || null));
   });
   vung.setNumberFormat('@').setValues(out).setBackgrounds(nen).setVerticalAlignment('top');
   sh.getRange('A1').setNote('Dữ liệu cập nhật lúc ' + khomyTra_ngayGio_(kq.cap_nhat_luc) +

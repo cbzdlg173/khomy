@@ -82,4 +82,6 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
 - Apps Script dán làm file MỚI trong dự án của Sheet "Theo dõi chuyến" (`1z5Sd3JWC5Pks5OnTyX_ZVvJPUvGlmKcGhvXPaLgvxts`), cạnh script bản 13:
   mọi tên tiền tố `khomyTra_`, không onOpen/onEdit; bản 13 gọi `khomyTra_themMenu()` trong onOpen của nó.
   Trigger installable `khomyTra_khiSua` do chủ file cài; URL + key ở User Properties chủ file; chỉ khóa tab "Tra" (chừa A2:A).
+  Tab Tra (chốt 05/12): A Mã tra | B Trạng thái (chỉ Đã đóng / Chưa xếp / Không tìm thấy) | C Note (mọi chi tiết, mã cặp) |
+  D NgayVeKho | E Kho | F Chuyến | G Ngày đóng | H repack 1 | I Thùng | J noname | K Cập nhật lúc. API tính sẵn ở `hien_thi`.
   Hướng dẫn: README mục "API tra tracking".

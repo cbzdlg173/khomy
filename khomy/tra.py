@@ -182,7 +182,7 @@ def trang_thai(rows, hom_nay):
 
 
 def _dong_ra(r):
-    return {c: r[c] for c in COT} | {"nguon": r["nguon"]}
+    return {c: r[c] for c in COT} | {"nguon": r["nguon"], "ve_kho_ngay": r["ve_kho_ngay"]}
 
 
 def tra(conn, ds_ma, hom_nay=None):
@@ -223,6 +223,8 @@ def tra(conn, ds_ma, hom_nay=None):
                 x["trang_thai"] = (f"Đang ở kho Hana (scan {_ngay_ngan(h.ngay)})"
                                    + (f", đã chuyển sang Jen {giao}" if giao else "") + ", chưa đóng chuyến")
                 x["loai"], x["nguon"] = "hana", "Kho Hana (SCAN)"
+                x["_them"] = [f"Đang ở kho Hana (scan {_ngay_ngan(h.ngay)})"
+                              + (f", đã chuyển sang Jen {giao}" if giao else "")]
                 can_xoa.append(x)
                 x["dong"] = [{c: "" for c in COT} | {
                     "tracking": h.tracking, "note": h.ghi_chu, "ngay_ve_kho": h.ngay, "tracking_doi": h.doi,
@@ -234,6 +236,9 @@ def tra(conn, ds_ma, hom_nay=None):
         kq.append(x)
     if can_xoa:
         _ghi_chu_da_xoa(conn, can_xoa, bo)
+    for x in nho.values():
+        x["hien_thi"] = hien_thi(x, hom_nay)
+        x.pop("_them", None)
     return {"cap_nhat_luc": bo["cap_nhat_luc"], "so_ma": len(kq), "ket_qua": kq}
 
 
@@ -244,7 +249,7 @@ def _len_chuyen_hana(x, ds, h_scan):
     x["dong"] = [{c: "" for c in COT} | {
         "tracking": h.tracking, "note": "Chuyến Hana", "ngay_ve_kho": h_scan.ngay if h_scan else "",
         "tracking_doi": h.doi, "kho": "Hana", "chuyen": h.tab, "ngay_dong": h.ngay_dong, "thung": h.thung,
-        "mau": "xanh", "nguon": "Kho Hana (chuyến)"} for h in ds]
+        "mau": "xanh", "nguon": "Kho Hana (chuyến)", "hana_chuyen": True} for h in ds]
 
 
 def _la_dong_chuyen_hana(bo, tab, o):
@@ -280,7 +285,74 @@ def _ghi_chu_da_xoa(conn, ds, bo):
                         x["trang_thai"] = (f"Đã lên chuyến {_ten_chuyen_hana(tab)}"
                                            f" (kho đã xóa dòng ngày {ngay})")
                         x["loai"] = "da_dong"
+                        if not x["dong"]:
+                            x["dong"] = [{c: "" for c in COT} | {"tracking": xj.hien_thi(x["ma"]), "kho": "Hana",
+                                                                  "nguon": nguon_ten}]
                         for r in x["dong"]:
-                            r.update(chuyen=tab, mau="xanh")
+                            r.update(chuyen=tab, mau="xanh", hana_chuyen=True)
+                        x.setdefault("_them", []).append(f"kho đã xóa dòng ngày {ngay} (tab {tab})")
                     elif x["loai"] == "khong_thay":
                         x["trang_thai"] += f" (kho đã xóa khỏi tab {tab} – {nguon_ten} ngày {ngay})"
+                        x.setdefault("_them", []).append(f"kho đã xóa ngày {ngay} (tab {tab} – {nguon_ten})")
+
+
+# ---------------- hiển thị cho tab "Tra" (Sheet Theo dõi chuyến) ----------------
+TOM_TAT = {"da_dong": "Đã đóng chuyến", "chua_xep": "Chưa xếp chuyến", "khong_thay": "Không tìm thấy"}
+COT_HIEN = ["ngay_ve_kho", "kho", "chuyen", "ngay_dong", "repack1", "thung", "noname"]
+_NOTE_DA_XU_LY = ("Tách", "Gộp", "wm", "Không scan", "Chuyến Hana", "Tracking đổi của")
+
+
+def hien_thi(x, hom_nay):
+    """Các cột của tab Tra: trang_thai chỉ 3 giá trị, note = mọi chi tiết (mỗi ý một dòng),
+    các cột còn lại nối các dòng bằng xuống dòng (dòng trùng chỉ 1 lần)."""
+    ma, rows = x["ma"], x["dong"]
+    if not xj.chuan(ma):
+        return {"trang_thai": "", "mau": "", "note": "", **{c: "" for c in COT_HIEN}}
+    if x["loai"] == "khong_thay":
+        tt = "khong_thay"
+    elif x["loai"] == "hana" or any(r["chuyen"] == xj.CHUA_XEP for r in rows):
+        tt = "chua_xep"
+    else:
+        tt = "da_dong"
+    k_ma = xj.cac_khoa(ma)
+    note = []
+    for r in rows:
+        # mã cặp: tra mã chính -> mã đổi / tracking phụ; tra mã đổi -> mã chính
+        cap = []
+        if r["note"].startswith("Tracking đổi của "):
+            cap.append(r["note"][len("Tracking đổi của "):])
+        if r["tracking_doi"]:
+            cap.append(r["tracking_doi"])
+        if r["tracking"] and not (xj.cac_khoa(r["tracking"]) & k_ma):
+            cap.append(r["tracking"])            # tra bằng đuôi / wm / thiếu 420 -> hiện mã đầy đủ
+        note += [c for c in cap if not (xj.cac_khoa(c) & k_ma)]
+    tach = [r for r in rows if r["cach_khop"] == "tach"]
+    if tach:
+        note.append(f"tách {len(tach)} kiện")
+    for r in rows:
+        if r["cach_khop"] == "gop":
+            note.append(f"gộp kiện {r['track_dong']}" if r["track_dong"] else "gộp")
+        elif r["cach_khop"] == "wm":
+            note.append("wm")
+        if r["note"] == xj.KHONG_SCAN:
+            note.append("Không scan")
+        elif r["note"] and r["note"] != "Hana chuyển sang" and not r["note"].startswith(_NOTE_DA_XU_LY):
+            note.append(r["note"])               # vd "Hana chuyển sang 03/12"
+        if r["chuyen"] == xj.CHUA_XEP and r.get("ve_kho_ngay"):
+            note.append(f"tồn {(hom_nay - r['ve_kho_ngay']).days} ngày")
+    note += x.get("_them", [])
+    note += [f"cũng có ở {n}" for n in x["cung_co_o"]]
+
+    bang = []
+    for r in rows:
+        h = {c: r.get(c, "") or "" for c in COT_HIEN}
+        if r.get("hana_chuyen"):
+            h["chuyen"] = _ten_chuyen_hana(r["chuyen"])
+        if h not in bang:
+            bang.append(h)
+    ra = {"trang_thai": TOM_TAT[tt], "mau": tt, "note": "\n".join(_duy_nhat(note))}
+    for c in COT_HIEN:
+        gt = [h[c] for h in bang]
+        # cả cột giống nhau (vd tách 3 kiện cùng ngày về kho, cùng chuyến) -> hiện 1 lần; khác nhau -> mỗi dòng một giá trị
+        ra[c] = "" if not any(gt) else gt[0] if len(set(gt)) == 1 else "\n".join(gt)
+    return ra
