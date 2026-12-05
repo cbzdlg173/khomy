@@ -82,11 +82,11 @@ def _dung(conn):
     dong_h = [r for r in tat_ca if r["kieu"] == "HANA"]
     tabs_hana = xu_ly._hana(conn)
     tab_ch = {t.split(" | ", 1)[1].strip() for t, rows in tabs_hana.items() if x7.la_tab_chuyen(rows)}
-    so_kien = {}                                   # (file, tracking gốc) -> số kiện tách (= số dòng "-n" trong REPACK)
+    kien_goc = {}                                  # (file, tracking gốc) -> các mã kiện tách (= dòng "-n" trong REPACK)
     for r in dong:
         if r["cach_khop"] == "tach" and not r["note"].startswith(DOI):
-            k = (r["nguon_id"], r["tracking"].upper())
-            so_kien[k] = so_kien.get(k, 0) + 1
+            kien_goc.setdefault((r["nguon_id"], r["tracking"].upper()), set()).add(xj.chuan(r["track_dong"]))
+    so_kien = {k: len(v) for k, v in kien_goc.items()}
     _bo.update(phien_ban=pb, dong=dong, so_kien=so_kien, khop=xj._tao_bo_khop([_H(i, r) for i, r in enumerate(dong)]),
                dong_h=dong_h, khop_h=xj._tao_bo_khop([_H(i, r, True) for i, r in enumerate(dong_h)]),
                tab_ch=tab_ch, noname=noname, tab_hana={t.split(" | ", 1)[1].strip() for t in tabs_hana},
@@ -371,8 +371,9 @@ def hien_thi(x, hom_nay):
         note += [c for c in cap if not (xj.cac_khoa(c) & k_ma)]
     tach = [r for r in rows if r["cach_khop"] == "tach" and not r["note"].startswith("Tracking đổi của ")]
     if tach and not kien:
-        chua = [r["track_dong"] for r in tach if r["chuyen"] == xj.CHUA_XEP]
-        note.append(f"tách {len(tach)} kiện" +
+        chua = _duy_nhat(r["track_dong"] for r in tach if r["chuyen"] == xj.CHUA_XEP)
+        so = len({xj.chuan(r["track_dong"]) for r in tach})          # kiện ở 2 dòng chuyến vẫn tính 1
+        note.append(f"tách {so} kiện" +
                     (f" – còn {len(chua)} kiện chưa xếp ({', '.join(chua)})" if chua else ""))
     elif len(rows) > 1:                          # vd cùng mã scan ở 2 kho: một kiện đã đi, một kiện còn
         con = sum(1 for r in rows if r["chuyen"] == xj.CHUA_XEP)
