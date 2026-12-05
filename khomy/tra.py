@@ -23,9 +23,7 @@ from . import xu_ly, xu_ly_7939 as x7, xu_ly_jen as xj
 log = logging.getLogger("khomy.tra")
 VN = dt.timezone(dt.timedelta(hours=7))
 TOI_DA = 2000
-# Tab noname được tra (đã kiểm bố cục 05/12/2026: A ngày giờ, B mã, C mã phụ; HOLD có dòng chỉ có mã ở C).
-# Tab mới thêm vào file noname KHÔNG tự được đọc: kiểm bố cục rồi thêm tên vào đây (theo thứ tự hiển thị).
-TAB_NONAME = ["VN", "MY", "AMAZON CASE", "RETURN SENDER", "HOLD"]
+TAB_NONAME = xu_ly.TAB_NONAME
 COT = ["tracking", "note", "ngay_ve_kho", "tracking_doi", "kho", "chuyen", "ngay_dong",
        "track_dong", "repack1", "repack2", "thung", "noname", "mau", "cach_khop"]
 
@@ -82,10 +80,11 @@ def _dung(conn):
     dong_h = [r for r in tat_ca if r["kieu"] == "HANA"]
     tabs_hana = xu_ly._hana(conn)
     tab_ch = {t.split(" | ", 1)[1].strip() for t, rows in tabs_hana.items() if x7.la_tab_chuyen(rows)}
-    kien_goc = {}                                  # (file, tracking gốc) -> các mã kiện tách (= dòng "-n" trong REPACK)
+    kien_goc = {}           # (file, đuôi gốc "662210") -> các mã kiện "-n" (cả kiện Không scan / không có tracking gốc)
     for r in dong:
-        if r["cach_khop"] == "tach" and not r["note"].startswith(DOI):
-            kien_goc.setdefault((r["nguon_id"], r["tracking"].upper()), set()).add(xj.chuan(r["track_dong"]))
+        m = xj._re_manh.fullmatch(xj.chuan(r["track_dong"]))
+        if m and not r["note"].startswith(DOI):
+            kien_goc.setdefault((r["nguon_id"], m.group(1)), set()).add(m.group(0))
     so_kien = {k: len(v) for k, v in kien_goc.items()}
     _bo.update(phien_ban=pb, dong=dong, so_kien=so_kien, khop=xj._tao_bo_khop([_H(i, r) for i, r in enumerate(dong)]),
                dong_h=dong_h, khop_h=xj._tao_bo_khop([_H(i, r, True) for i, r in enumerate(dong_h)]),
@@ -193,7 +192,7 @@ def _kien(rows, ma, bo):
     ra = []
     for r in kien:
         m = xj._re_manh.fullmatch(xj.chuan(r["track_dong"]))
-        ra.append((m.group(2) if m else "?", bo["so_kien"].get((r["nguon_id"], r["tracking"].upper()), "?"),
+        ra.append((m.group(2) if m else "?", bo["so_kien"].get((r["nguon_id"], m.group(1) if m else ""), "?"),
                    r["tracking"]))
     return ra
 
@@ -358,7 +357,8 @@ def hien_thi(x, hom_nay):
         tt = "da_dong"
     k_ma = xj.cac_khoa(ma)
     kien = x.get("_kien") or []
-    note = [f"kiện {n}/{tong} của {goc}" for n, tong, goc in kien]     # tra đúng mã kiện tách
+    note = [f"kiện {n}/{tong} của {goc}" if goc else f"kiện {n}/{tong}, không có tracking gốc trong kho"
+            for n, tong, goc in kien]                                   # tra đúng mã kiện tách
     for r in rows:
         # mã cặp: tra mã chính -> mã đổi / tracking phụ; tra mã đổi -> mã chính
         cap = []

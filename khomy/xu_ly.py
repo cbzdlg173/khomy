@@ -25,12 +25,26 @@ def _tabs(conn, nguon_id):
     return tabs
 
 
+# Tab noname được đọc (tra + tìm tracking gốc kiện tách). Đã kiểm bố cục 05/12/2026: A ngày giờ, B mã, C mã phụ;
+# HOLD có dòng chỉ có mã ở C. Tab mới thêm vào file noname KHÔNG tự được đọc: kiểm bố cục rồi thêm tên vào đây.
+TAB_NONAME = ["VN", "MY", "AMAZON CASE", "RETURN SENDER", "HOLD"]
+
+
 def _noname(conn):
     with conn.cursor() as cur:
         cur.execute("""SELECT d.o FROM raw_dong d JOIN nguon n ON n.id = d.nguon_id
                        WHERE n.bat AND n.kieu = 'NONAME' AND upper(trim(d.tab)) = 'VN'
                        ORDER BY n.id, d.dong""")
         return [r[0] for r in cur.fetchall()]
+
+
+def _noname_tat_ca(conn):
+    """[(tab, ô)] các tab TAB_NONAME của mọi file NONAME đang bật."""
+    with conn.cursor() as cur:
+        cur.execute("""SELECT d.tab, d.o FROM raw_dong d JOIN nguon n ON n.id = d.nguon_id
+                       WHERE n.bat AND n.kieu = 'NONAME' AND upper(trim(d.tab)) = ANY(%s)
+                       ORDER BY n.id, d.tab, d.dong""", (TAB_NONAME,))
+        return cur.fetchall()
 
 
 def _hana(conn):
@@ -78,13 +92,14 @@ def chay(conn):
         cur.execute("SELECT id, ten, kieu FROM nguon WHERE bat AND kieu IN ('JEN', 'HANA') ORDER BY kieu <> 'JEN', id")
         ds = cur.fetchall()
     nn = _noname(conn)
+    nn_tat_ca = _noname_tat_ca(conn)
     hana = _hana(conn)
     jen = None
     for nid, ten, kieu in ds:
         t0 = time.time()
         try:
             if kieu == "JEN":
-                ra, tk = xu_ly_jen.xu_ly(_tabs(conn, nid), nn, hana)
+                ra, tk = xu_ly_jen.xu_ly(_tabs(conn, nid), nn, hana, nn_tat_ca)
             else:
                 if jen is None:
                     jen = _jen_rows(conn)

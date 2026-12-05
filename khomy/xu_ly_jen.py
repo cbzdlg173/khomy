@@ -10,6 +10,9 @@ Quy ước (đã chốt với người dùng 04/12/2026):
     * Tách: dòng "<đuôi tracking>-n" (vd 79477-1) ngay sau dòng repack của tracking gốc.
       Số kiện = số dòng "-n" trong REPACK; kiện chưa có trong tab chuyến nào -> dòng "Chưa xếp chuyến" của
       tracking gốc (Note "Tách", track đóng chuyến = mã kiện, repack 1 = giờ repack kiện đó).
+      Tracking gốc tìm ở kho Jen -> tab SCAN file 7939 -> noname (đuôi số chỉ nhận khi duy nhất); không thấy thì
+      kiện đã lên chuyến là "Không scan", kiện chưa lên chuyến là dòng riêng không tracking,
+      Note "Tách, không có tracking gốc trong kho".
 - Tab chuyến: tab có dòng "V1", "V2"… (mở thùng); các dòng sau thuộc thùng đó.
   Dòng trống giờ thì lấy giờ dòng trên và đánh dấu để tô màu khác.
 - Một tracking scan ở 2 tab kho thì giữ nguyên 2 dòng.
@@ -23,6 +26,7 @@ COT = ["tracking", "note", "ngay_ve_kho", "tracking_doi", "kho", "chuyen", "ngay
 
 CHUA_XEP = "Chưa xếp chuyến"
 KHONG_SCAN = "Không scan"
+TACH_KHONG_GOC = "Tách, không có tracking gốc trong kho"
 KHO_7939_JEN = "7939 · Giao Tri"      # hàng file 7939 (kho Hana) lên chuyến Jen mà kho Jen không scan
 NOTE_7939_JEN = "7939 chuyển sang"
 
@@ -219,12 +223,36 @@ def gan_noname(hang, noname_rows):
                 break
 
 
-def xu_ly(tabs, noname_rows=(), hana_tabs=None):
-    """tabs: {tên tab: [mảng ô]} của một file Jen. noname_rows: các dòng tab VN file noname.
+def xu_ly(tabs, noname_rows=(), hana_tabs=None, noname_tat_ca=()):
+    """tabs: {tên tab: [mảng ô]} của một file Jen. noname_rows: các dòng tab VN file noname (cột noname).
+    noname_tat_ca: [(tab, ô)] mọi tab noname được tra – chỉ dùng tìm tracking gốc của kiện tách.
     Trả về (dòng kết quả, thống kê)."""
     tab_kho, tab_repack, tab_chuyen = phan_loai_tab(tabs)
-    hana = []                 # hàng Hana gửi sang, tạo khi cần
-    khop_hana = None
+    hana = []                 # hàng 7939 (Hana) gửi sang, tạo khi cần (một list duy nhất, không gán lại)
+    goc_nn = []               # hàng noname làm tracking gốc của kiện tách
+    bo_phu = {}               # bộ khớp phụ (7939, noname) tạo khi cần
+
+    def khop_hana():
+        if "hana" not in bo_phu:
+            if hana_tabs:
+                hana.extend(doc_hana(hana_tabs, 10 ** 7))
+            bo_phu["hana"] = _tao_bo_khop(hana)
+        return bo_phu["hana"]
+
+    def tim_goc(goc, moc):
+        """Tracking gốc của kiện tách: kho Jen -> file 7939 (tab SCAN) -> noname; đuôi số chỉ nhận khi duy nhất."""
+        kq = khop_co_ban(goc, moc) or khop_hana()(goc, moc)
+        if kq:
+            return kq
+        if "nn" not in bo_phu:
+            for tab, o in noname_tat_ca:
+                g = lambda j: o[j] if j < len(o) else ""
+                if la_ma(g(1)) or la_ma(g(2)):
+                    trk, phu = (g(1), g(2)) if la_ma(g(1)) else (g(2), "")
+                    goc_nn.append(_Hang(2 * 10 ** 7 + len(goc_nn), f"Noname · {tab.strip()}", 0, g(0), trk,
+                                        phu if la_ma(phu) else ""))
+            bo_phu["nn"] = _tao_bo_khop(goc_nn)
+        return bo_phu["nn"](goc, moc)
 
     # 1. Hàng trong kho
     hang = []
@@ -308,14 +336,11 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None):
                 manh_da_len.add(k)
                 goc, gio_rp, _ = manh[k]
                 nguon = goc or _re_manh.fullmatch(k).group(1)
-                khop = [(h, "tach", gio_rp) for h, _ in khop_co_ban(nguon, moc)]
+                khop = [(h, "tach", gio_rp) for h, _ in tim_goc(nguon, moc)]
             if not khop:
                 khop = [(h, c, None) for h, c in khop_co_ban(ma, moc)]
             if not khop and hana_tabs:
-                if khop_hana is None:
-                    hana = doc_hana(hana_tabs, 10 ** 7)
-                    khop_hana = _tao_bo_khop(hana)
-                khop = [(h, c, None) for h, c in khop_hana(ma, moc)]
+                khop = [(h, c, None) for h, c in khop_hana()(ma, moc)]
                 for h, _, _ in khop:
                     h.repack = h.repack or gio_repack_ma.get(k, "")
             if not khop:
@@ -327,20 +352,25 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None):
 
     # Kiện tách có trong REPACK mà chưa có trong tab chuyến nào -> một dòng "Chưa xếp chuyến" của tracking gốc
     # (số kiện tách = số dòng "-n" trong REPACK, không phải số kiện đã lên chuyến).
-    manh_chua_xep, manh_khong_goc = 0, []
+    # Không thấy tracking gốc ở đâu -> dòng riêng không tracking, Note "Tách, không có tracking gốc trong kho".
+    manh_chua_xep, manh_khong_goc, mo_coi = 0, [], []
     for k, (goc, gio_rp, ma) in manh.items():
         if k in manh_da_len:
             continue
-        khop = khop_co_ban(goc or _re_manh.fullmatch(k).group(1), doc_ngay(gio_rp))
+        khop = tim_goc(goc or _re_manh.fullmatch(k).group(1), doc_ngay(gio_rp))
+        manh_chua_xep += 1
         if not khop:
             manh_khong_goc.append(ma)
+            mo_coi.append({"tracking": "", "note": TACH_KHONG_GOC, "ngay_ve_kho": "", "tracking_doi": "", "kho": "",
+                           "chuyen": CHUA_XEP, "ngay_dong": "", "track_dong": hien_thi(ma), "repack1": gio_rp,
+                           "repack2": "", "thung": "", "noname": "", "mau": "chua_xep", "cach_khop": "tach"})
             continue
         e = {"chuyen": CHUA_XEP, "ngay_dong": "", "gio_tren": False, "track_dong": hien_thi(ma), "thung": ""}
         for h, _ in khop:
             h.chuyen.append((e, "tach", gio_rp))
-        manh_chua_xep += 1
 
     hang += [h for h in hana if h.chuyen]       # chỉ đưa hàng Hana đã lên chuyến Jen vào bảng
+    hang += [h for h in goc_nn if h.chuyen]     # tracking gốc của kiện tách tìm thấy ở noname
 
     # 4. noname
     gan_noname(hang, noname_rows)
@@ -376,6 +406,7 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None):
             if h.doi:
                 ra.append({**dong, "tracking": h.doi, "tracking_doi": "",
                            "note": f"Tracking đổi của {h.tracking}"})
+    ra += mo_coi                                # kiện tách không có tracking gốc ở đâu
     for e in sorted(khong_scan, key=lambda e: doc_ngay(e["ngay_dong"]) or xa):
         ra.append({"tracking": "", "note": KHONG_SCAN, "ngay_ve_kho": "", "tracking_doi": "", "kho": "",
                    "chuyen": e["chuyen"], "ngay_dong": e["ngay_dong"], "track_dong": e["track_dong"],
