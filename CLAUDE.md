@@ -5,7 +5,8 @@ Người dùng: Tran Dat (vận chuyển hàng Mỹ → VN). Trả lời tiếng
 **Quy tắc làm việc:** đưa kế hoạch cụ thể (các bước, cần chuẩn bị gì) để người dùng chốt rồi mới viết code; làm từng bước; nghe hết yêu cầu rồi mới xử lý. Tiết kiệm token, không chạy agent ngầm.
 
 **Quyền tự làm (từ 05/12/2026):** Claude tự commit, `git push origin dev`, ssh deploy staging và test – không cần hỏi.
-**Deploy prod** (`git push origin dev:main` + `deploy.sh prod`) chỉ làm khi người dùng nói **"lên prod"**.
+**Deploy prod** (`git push origin dev:main` + `deploy.sh prod`): Claude được tự làm KHI staging đã test đạt
+(chạy xử lý không lỗi, so sánh Tra cũ/mới chỉ khác đúng phần đang sửa). Có khác biệt ngoài dự kiến → dừng, hỏi người dùng.
 **Không bao giờ đụng soibds** (thư mục, DB, service, cấu hình của soibds trên VPS).
 
 ## Hệ thống
