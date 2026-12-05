@@ -52,7 +52,7 @@ def _json(x):
             return v.isoformat()
         if isinstance(v, dt.timedelta):
             return v.total_seconds()
-        if isinstance(v, list):
+        if isinstance(v, (list, tuple)):
             return [conv(i) for i in v]
         if isinstance(v, dict):
             return {k: conv(i) for k, i in v.items()}

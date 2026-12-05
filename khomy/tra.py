@@ -275,6 +275,10 @@ def tra(conn, ds_ma, hom_nay=None):
         x["hien_thi"] = hien_thi(x, hom_nay)
         x.pop("_them", None)
         x.pop("_kien", None)
+        for r in x["dong"]:                    # kiện tách đã về VN: trả API dạng dict như x["ve_vn"]
+            if isinstance(r.get("ve_vn"), tuple):
+                d, c, m = r["ve_vn"]
+                r["ve_vn"] = {"ngay": d, "chuyen": c, "ma": m}
     return {"cap_nhat_luc": bo["cap_nhat_luc"], "so_ma": len(kq), "ket_qua": kq}
 
 
