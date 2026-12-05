@@ -1,7 +1,7 @@
 """Chạy bước 2 cho mọi file Jen đang bật, ghi vào bảng ket_qua.
 
 Chạy tay:  venv/bin/python -m khomy.xu_ly
-Tự động:   gọi ở cuối khomy.ingest (sau mỗi lần đọc 9h/11h hoặc bấm "Chạy ngay").
+Tự động:   gọi ở cuối khomy.ingest (sau mỗi lần đọc 5h/6h/8h/9h/11h hoặc bấm "Chạy ngay").
 """
 import json
 import logging

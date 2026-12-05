@@ -293,7 +293,7 @@ async function daXoa() {
   await taiNguon();
   main.innerHTML = `<div class="card">
     <h2>Dòng kho đã xóa khỏi file</h2>
-    <div class="mu" style="margin-bottom:10px">Mỗi lần đọc (9h, 11h), dòng nào có ở lần trước mà nay biến mất khỏi tab của nó thì được lưu lại đây.
+    <div class="mu" style="margin-bottom:10px">Mỗi lần đọc (5h, 6h, 8h, 9h, 11h), dòng nào có ở lần trước mà nay biến mất khỏi tab của nó thì được lưu lại đây.
       Cột <b>Mã còn ở tab</b> cho biết mã đó vẫn còn ở tab khác không (vd. đã lên tab chuyến H7). <span class="tag err">không còn ở đâu</span> = mã đã mất hẳn khỏi file.</div>
     <div class="bar">
       <select id="ng"><option value="">Tất cả nguồn</option>${NGUON.map(n => `<option value="${n.id}">${esc(n.ten)}</option>`).join('')}</select>

@@ -3,7 +3,7 @@
 Hệ thống kéo dữ liệu từ các file Google Sheet của kho (Jen, Hana, noname, hàng về VN), lưu vào Postgres,
 xử lý đối chiếu và gửi kết quả về Google Sheet "Theo dõi chuyến".
 
-**Trạng thái hiện tại: Bước 1 – kéo nguyên văn dữ liệu lên VPS lúc 9:00 và 11:00 mỗi ngày, lưu lịch sử dòng kho xóa, có giao diện web.**
+**Trạng thái hiện tại: Bước 1 – kéo nguyên văn dữ liệu lên VPS lúc 5:00, 6:00, 8:00, 9:00 và 11:00 mỗi ngày, lưu lịch sử dòng kho xóa, có giao diện web.**
 (Bước 2: đối chiếu, Bước 3: gửi kết quả về Sheet + API tra cứu – sẽ thêm sau.)
 
 ## Cấu trúc
@@ -29,7 +29,7 @@ khomy/
   sql/kiem_tra.sql     câu lệnh kiểm tra nhanh
   apps_script/tra_tracking.gs  Apps Script tab "Tra" (dán vào file Theo dõi chuyến)
   tools/cap_quyen.py   cấp quyền đọc bằng tài khoản cá nhân (chạy 1 lần trên Windows)
-  deploy/              file systemd (đọc 9h/11h, web)
+  deploy/              file systemd (đọc 5h/6h/8h/9h/11h, web)
 ```
 
 ## Cách hoạt động của bước 1
@@ -66,7 +66,7 @@ Bảng chính:
 | Nhánh git | `main` | `dev` |
 | Database | `khomy` | `khomy_staging` |
 | Web | `khomy-web@prod`, công khai http://103.163.219.238:8092 | `khomy-web@staging`, cổng 8091, chỉ qua tunnel |
-| Đọc 9h/11h | `khomy-ingest@prod.timer` (bật) | **không có timer** |
+| Đọc 5h/6h/8h/9h/11h | `khomy-ingest@prod.timer` (bật) | **không có timer** |
 
 - Hai bản dùng chung khóa Google ở `/opt/khomy/secrets`. Mỗi bản có `venv` và `.env` riêng, cùng mật khẩu web.
 - Staging không tự đọc dữ liệu. Nút **Chạy ngay** ở staging vẫn đọc Google Sheet nhưng chỉ ghi vào
@@ -130,7 +130,7 @@ Kho Hana 7939 (...): ~20 tab, ~6300 dòng | ...
 Hàng về VN (...): 2 tab, ~56300 dòng | ...
 ```
 
-### Bật chạy tự động lúc 9:00 và 11:00
+### Bật chạy tự động lúc 5:00, 6:00, 8:00, 9:00 và 11:00
 
 ```bash
 cp deploy/khomy-ingest@.service deploy/khomy-ingest@.timer /etc/systemd/system/
@@ -176,7 +176,7 @@ Thu hồi quyền: myaccount.google.com → Bảo mật → Ứng dụng bên th
 
 ## Bước 2: bảng xử lý file Jen
 
-Sau mỗi lần đọc (9h/11h hoặc *Chạy ngay*), mọi nguồn kiểu **JEN** đang bật được xử lý lại thành bảng
+Sau mỗi lần đọc (5h/6h/8h/9h/11h hoặc *Chạy ngay*), mọi nguồn kiểu **JEN** đang bật được xử lý lại thành bảng
 `ket_qua`, xem ở trang **Xử lý** trên web (lọc, tìm, tải Excel có màu). Chạy tay: `venv/bin/python -m khomy.xu_ly`.
 
 Quy luật (chốt 04/12/2026):
@@ -347,7 +347,7 @@ Làm trên trang **Nguồn**, không cần sửa code:
   Nguồn cũ ngừng đọc nhưng dữ liệu cũ và lịch sử vẫn giữ, vẫn tìm được. Nhớ chia sẻ file mới cho tài khoản
   đọc (fastmuaho hoặc email bot) trước.
 - **Kho mới**: *Thêm nguồn mới* → dán link, chọn kiểu (JEN/HANA/NONAME/VN) và tài khoản.
-- Dữ liệu file mới có sau lần đọc kế tiếp (9h/11h) hoặc bấm *Chạy ngay* ở Tổng quan.
+- Dữ liệu file mới có sau lần đọc kế tiếp (5h/6h/8h/9h/11h) hoặc bấm *Chạy ngay* ở Tổng quan.
 
 ## Dựng lại từ đầu (đổi VPS)
 
