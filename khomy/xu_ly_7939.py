@@ -11,6 +11,7 @@ Quy ước (chốt với người dùng 05/12/2026):
 - Mã Shopee "spGllRkGRkF" (không có chữ số) được coi là mã – chỉ ở file này.
 - Thiếu ngày: lấy dòng trên (tô tím); ô chỉ có giờ thì ghép ngày dòng trên; ngày gõ nhầm (27/10/206) để nguyên.
 - Khớp theo luật bước 2 (_tao_bo_khop): đúng mã, 420+ZIP, wm, đuôi số, tracking phụ.
+  Tracking phụ ở tab chuyến (cột E) = tracking đổi của hàng khớp (khi hàng chưa có tracking đổi khác).
 - Chuyến: tab chuyến 7939; không có thì chuyến Jen (mã có ở ket_qua file Jen đã lên chuyến); không có nữa thì
   * đã quét Giao Tri mà Jen chưa có mã: Chuyến "Đã giao Jen 30/11", Kho "7939 → Jen", Ngày đóng = lúc giao
     (Tổng quan tính tồn từ ngày này);
@@ -39,7 +40,8 @@ _re_dang_ngay = re.compile(r"\d{1,2}/\d{1,2}/\d+")
 
 def la_ma_7939(raw):
     t = hien_thi(raw)
-    if re.search(r"\s", t) and _re_chu.search(t):  # "Phong Ta #451616", "1 thùng Phong Tạ Hà Nội"
+    lot = re.sub(r"\([^)]*\)", "", t).strip()        # "1ZA567Y40301470053 (thung 9)": bỏ ghi chú trong ngoặc
+    if re.search(r"\s", lot) and _re_chu.search(lot):  # "Phong Ta #451616", "1 thùng Phong Tạ Hà Nội"
         return False
     return la_ma(t) or bool(_re_spg.fullmatch(t))
 
@@ -185,7 +187,7 @@ def xu_ly(tabs, noname_rows=(), jen_rows=()):
 
     # Tab chuyến 7939
     khop = _tao_bo_khop(hang)
-    khong_scan = []
+    khong_scan, phu_bo = [], []
     for e in doc_chuyen(tabs, tab_chuyen):
         moc = doc_ngay(e["ngay_dong"])
         kq = khop(e["track_dong"], moc)
@@ -196,6 +198,13 @@ def xu_ly(tabs, noname_rows=(), jen_rows=()):
             continue
         for h, cach in kq:
             h.chuyen.append((e, cach, None))
+            # tracking phụ ở tab chuyến = tracking đổi của hàng (nếu hàng chưa có tracking đổi khác)
+            kp = cac_khoa(e["phu"])
+            if kp and not kp & (h.khoa | h.khoa_doi):
+                if not h.doi:
+                    h.doi, h.khoa_doi = e["phu"], kp
+                else:
+                    phu_bo.append((e["chuyen"], e["track_dong"], e["phu"]))
 
     # Chuyến Jen / mã Jen đã có
     jen_ch, jen_co = {}, set()
@@ -279,6 +288,6 @@ def xu_ly(tabs, noname_rows=(), jen_rows=()):
         "tab_kho": tab_scan, "tab_repack": [], "tab_chuyen": tab_chuyen, "tab_bo": tab_bo, "tab_la": tab_la,
         "luot_scan": len(luot), "hang_kho": len(hang), "dong_ra": len(ra),
         "chua_xep": sum(1 for r in ra if r["chuyen"] == CHUA_XEP),
-        "khong_scan": len(khong_scan), "ngay_tren": len(ngay_tren), "hana": 0, "nhom_gop": 0, "manh_tach": 0,
+        "khong_scan": len(khong_scan), "ngay_tren": len(ngay_tren), "phu_chuyen_bo": phu_bo[:20], "hana": 0, "nhom_gop": 0, "manh_tach": 0,
     })
     return ra, tk
