@@ -20,7 +20,7 @@ Bảng `nguon`, quản lý ở trang web **Nguồn** (không sửa code).
 |--------|-------------------------------|---------------|
 | JEN    | VMC 9/2026 (file gốc kho Jen) | user = fastmuaho@gmail.com (OAuth, token `/opt/khomy/secrets/fastmuaho_token.json`) |
 | NONAME | NONAME 2026 (chỉ dùng tab VN) | fastmuaho |
-| HANA   | Kho Hana 7939                 | bot = crawler-bot@crawl-real-estate.iam.gserviceaccount.com |
+| HANA   | 7939 (file "Kho Hana 7939")   | bot = crawler-bot@crawl-real-estate.iam.gserviceaccount.com |
 | VN     | Hàng về VN                    | bot |
 
 Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu trữ, giữ dữ liệu).
@@ -59,28 +59,39 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
   - Tách: `<đuôi>-n` (vd 79477-1) sau dòng repack của tracking gốc; mỗi kiện một dòng.
 - **Tab chuyến** = tab có dòng V1, V2… (mở thùng). Giữ nguyên tên tab (51, V58(59)…). Dòng trống giờ → lấy giờ dòng trên, tô tím ô Ngày đóng. Bỏ dòng ghi chú cắt chuyến ("37KIEN 579.7KG", "18.35KG CIGAR"…).
 - **Khớp:** đúng mã (cả dạng 420+ZIP) → wm ngắn X76288 ↔ x76288E6952 (Note "wm") → đuôi số (mã ≤10 ký tự khớp đủ độ dài; mã dài phải trùng 10 số cuối; duy nhất, ngày về kho ≤ ngày đóng).
-- Không thấy trong kho Jen → tìm ở tab **SCAN** của file Hana (Kho "Hana", NgayVeKho = SCAN DAILY sớm nhất, Note "Hana chuyển sang <ngày Scan Giao Tri>", tô xanh dương). Vẫn không thấy → "Không scan".
+- Không thấy trong kho Jen → tìm ở tab **SCAN** của file 7939 (Kho "7939 · Giao Tri", NgayVeKho = SCAN DAILY sớm nhất, Note "7939 chuyển sang <ngày Scan Giao Tri>", tô xanh dương). Tab kho "7939" của file Jen giữ tên "7939". Vẫn không thấy → "Không scan".
 - Kho có mà chưa lên chuyến → Chuyến "Chưa xếp chuyến" (cam). noname = ngày (không giờ) ở tab VN.
 - **Thứ tự dòng:** theo NgayVeKho, "Không scan" cuối. Mỗi file Jen xử lý riêng (V46–V49 nhiều "Không scan" vì hàng scan trước 15/09 nằm ở file tháng trước).
 - **Mẫu chuẩn:** Google Sheet "mẫu" `1hsNMnega2Gn9asg9K1gft4IoqyY2bwfilALGsDjjBWw` (5 dòng lệch đã giải thích là lỗi mẫu).
 - Lần chạy 04/12: 8.304 dòng, chưa xếp 231, không scan 1.386, Hana 124 mã.
 
+## Bước 2b – file 7939 (`khomy/xu_ly_7939.py`, chốt 05/12/2026; chi tiết README)
+
+- Chạy sau Jen, ghi `ket_qua`. Bỏ tab REPACK/NONAME/DANH SÁCH FILE. Tab SCAN: khối 4 cột, mỗi lượt SCAN DAILY một dòng,
+  Kho "7939 · <tab>"; Giao Tri chỉ là Note "Giao Tri 30/11" (mã chỉ có ở Giao Tri → dòng "7939 · Scan Giao Tri").
+- Tab chuyến theo tiêu đề, "Thùng N" mở thùng, Trackings phụ (tab SCAN và tab chuyến) = tracking đổi.
+- Ô có khoảng trắng + chữ = ghi chú (bỏ phần trong ngoặc trước khi xét); mã `spG…` là mã (chỉ 7939).
+- Thiếu ngày lấy dòng trên (mau `ngay_tren` tô ô NgayVeKho / `gio_tren` ô Ngày đóng); chỉ có giờ → ghép ngày dòng trên.
+- Chuyến: tab chuyến 7939 → chuyến Jen (Note "chuyến Jen") → "Đã giao Jen 30/11" + Kho "7939 → Jen" (Jen chưa scan;
+  vẫn vào bảng chưa đóng, tồn từ ngày giao = cột ngày đóng) / "Đã giao Jen" + "Jen đã scan, chưa xếp" → "Chưa xếp chuyến".
+- Lần chạy 05/12 (staging): 4.796 lượt, 4.310 dòng hàng, lên chuyến 7939 3.410, chuyến Jen 510, giao Jen 86, chưa xếp 315 dòng, không scan 49.
+
 ## Bước 3 – Tổng quan (`khomy/tong_quan.py`, chốt 05/12/2026)
 
 - Đọc thẳng `raw_dong` của nguồn đang bật (không bảng mới), nhớ tạm trong web theo `raw_tab` (max cap_nhat_luc, số tab, số dòng).
 - Thẻ mỗi nguồn: ngày mới nhất = ngày scan lớn nhất trong sheet; "ngày trước đó" = ngày có dữ liệu liền trước; N tracking = số mã khác nhau; bảng hiện đủ dòng (mã trùng 2 sheet vẫn 2 dòng). Ngày > hôm nay+1 bỏ qua.
-- Hana: tab có SCAN, khối 4 cột. Jen: tab kho, khối 3 cột (tracking phụ = tracking đổi). NONAME: tab VN. Hàng về VN: thẻ đơn giản.
-- Bảng chưa đóng chuyến: `ket_qua` chuyến "Chưa xếp chuyến", bỏ "Tracking đổi của…", có cột Nguồn, tồn lâu nhất lên đầu.
+- 7939 (Hana): tab có SCAN, khối 4 cột. Jen: tab kho, khối 3 cột (tracking phụ = tracking đổi). NONAME: tab VN. Hàng về VN: thẻ đơn giản.
+- Bảng chưa đóng chuyến: `ket_qua` (Jen + 7939) chuyến "Chưa xếp chuyến" hoặc Kho "7939 → Jen", bỏ "Tracking đổi của…", có cột Nguồn, tồn lâu nhất lên đầu.
 - API: `/api/tong-quan`, `/api/tong-quan/scan?nguon_id=&ngay=YYYY-MM-DD[&tai=1]`, `/api/tong-quan/chua-dong[?tai=1]`.
 
 ## Bước 4 – API tra + tab "Tra" (`khomy/tra.py`, `apps_script/tra_tracking.gs`, chốt 05/12/2026)
 
 - `GET/POST /api/tra` (≤2000 mã), header `X-API-Key`, key ở `KHOMY_API_KEYS` (.env; staging và prod khác key). Không hỏi mật khẩu web.
-- Tra: `ket_qua` mọi file Jen (cả lưu trữ, ưu tiên `them_luc` mới) → tab chuyến Hana = tab có tiêu đề "Ngày đóng chuyến | Trackings | Loại Hàng | Số Kg" (không theo tên; H1–H9, ĐÓNG CHUYẾN 01/2, Drop…;
-  "Đã lên chuyến Hana H8 (30/11/26)" / "Hana <tên tab>", cũng thay cho "Chưa xếp chuyến") → tab SCAN Hana ("Đang ở kho Hana") → `dong_da_xoa` (xóa khỏi tab chuyến Hana vẫn = đã lên chuyến Hana).
+- Tra: `ket_qua` mọi file Jen (cả lưu trữ, ưu tiên `them_luc` mới) → `ket_qua` file 7939 có chuyến 7939
+  ("Đã lên chuyến 7939 H8 (30/11/26)" / "7939 <tên tab>", cũng thay cho "Chưa xếp chuyến" của Jen; mỗi dòng chuyến hiện 1 lần) → dòng 7939 chưa lên chuyến ("Đang ở kho 7939 (scan …)") → `dong_da_xoa` (xóa khỏi tab chuyến 7939 vẫn = đã lên chuyến 7939).
   → cuối cùng NONAME tab VN, MY, AMAZON CASE, RETURN SENDER, HOLD (`TAB_NONAME`; cột B, C, chỉ khớp đúng mã cac_khoa, không đuôi/wm; tab mới phải kiểm bố cục rồi thêm tay)
   → "Ở noname", Note "NONAME 2026 – tab RETURN SENDER dòng 12" (`raw_dong.dong` = số dòng thật trên sheet).
-- `loai`: da_dong / tach / chua_xep / hana / khong_scan / noname / khong_thay. Chỉ mục nhớ trong web, dựng lại khi `ket_qua_tong.luc`/raw Hana/raw NONAME đổi.
+- `loai`: da_dong / tach / chua_xep / hana / khong_scan / noname / khong_thay. Chỉ mục nhớ trong web, dựng lại khi `ket_qua_tong.luc`/raw 7939/raw NONAME đổi.
 - Apps Script dán làm file MỚI trong dự án của Sheet "Theo dõi chuyến" (`1z5Sd3JWC5Pks5OnTyX_ZVvJPUvGlmKcGhvXPaLgvxts`), cạnh script bản 13:
   mọi tên tiền tố `khomyTra_`, không onOpen/onEdit; bản 13 gọi `khomyTra_themMenu()` trong onOpen của nó.
   Trigger installable `khomyTra_khiSua` do chủ file cài; URL + key ở User Properties chủ file; chỉ khóa tab "Tra" (chừa A2:A).

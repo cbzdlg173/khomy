@@ -194,6 +194,26 @@ Quy luật (chốt 04/12/2026):
 - Hàng Hana chuyển sang Jen: mã ở chuyến Jen không có trong kho Jen thì tìm ở các tab SCAN của file Hana
   (khối 4 cột: ngày giờ, tracking, tracking phụ, ghi chú). Kho = "Hana", NgayVeKho = lần scan sớm nhất ở
   SCAN DAILY, Note "Hana chuyển sang <ngày ở tab Scan Giao Tri>", tô xanh dương.
+  (Từ 05/12/2026 hiển thị Kho "7939 · Giao Tri", Note "7939 chuyển sang <ngày>".)
+
+### Bước 2 – file 7939 (kho Hana, `khomy/xu_ly_7939.py`, chốt 05/12/2026)
+
+Chạy sau các file Jen (cần `ket_qua` Jen), kết quả vào `ket_qua` cùng cột, xem ở trang Xử lý (chọn file "7939").
+- Bỏ tab REPACK, NONAME, DANH SÁCH FILE. Tab kho = tab có chữ SCAN, khối 4 cột [ngày giờ scan, tracking,
+  tracking phụ, ghi chú]; tracking phụ = tracking đổi. Mỗi lượt scan SCAN DAILY một dòng, Kho "7939 · SCAN DAILY 6".
+- Scan Giao Tri = lô giao sang Jen: mã đã có ở SCAN DAILY thì chỉ ghi Note "Giao Tri 30/11"; mã chỉ có ở Giao Tri
+  thì thành dòng Kho "7939 · Scan Giao Tri".
+- Tab chuyến = tab có tiêu đề "Ngày đóng chuyến | Trackings | Loại hàng | Số Kg | Trackings phụ" (H1…H9, Drop…,
+  ĐÓNG CHUYẾN…), dòng "Thùng N" mở thùng. Trackings phụ ở tab chuyến = tracking đổi của hàng khớp.
+- Ô có khoảng trắng + chữ ("Phong Ta #451616", "1 thùng Phong Tạ Hà Nội", "Thùng nhỏ") là ghi chú, bỏ qua; ghi chú
+  trong ngoặc không tính ("1ZA567Y40301470053 (thung 9)" vẫn là mã). Mã Shopee `spGllRkGRkF` là mã (chỉ file 7939).
+- Thiếu ngày: lấy dòng trên (tô tím ô ngày); ô chỉ có giờ thì ghép ngày dòng trên; ngày gõ nhầm năm để nguyên.
+- Khớp như Jen (đúng mã, 420+ZIP, wm, đuôi số, tracking phụ). Chuyến = tab chuyến 7939 → không có thì chuyến Jen
+  (Note "chuyến Jen") → đã quét Giao Tri mà Jen chưa có mã: Chuyến "Đã giao Jen 30/11", Kho "7939 → Jen",
+  Note "Jen chưa scan, giao 30/11", Ngày đóng = lúc giao, màu xanh ngọc → Jen đã có mã nhưng chưa xếp: Chuyến
+  "Đã giao Jen", Note "Jen đã scan, chưa xếp" → còn lại "Chưa xếp chuyến". Dòng chuyến không có lượt scan → "Không scan".
+- Phía file Jen: hàng 7939 lên chuyến Jen mà kho Jen không scan: Kho "7939 · Giao Tri", Note "7939 chuyển sang <ngày>"
+  (trước đây là "Hana"). Tab kho "7939" của file Jen giữ tên "7939".
 
 ## Giao diện web
 
@@ -216,15 +236,15 @@ Các trang:
     cột ngày scan trong sheet (không theo giờ VPS đọc); "ngày trước đó" = ngày gần nhất trước đó có dữ liệu;
     N = số mã khác nhau. Nút ‹ › xem ngày khác. Bấm thẻ mở bảng *Ngày scan | Tracking | Tracking phụ | Sheet*
     (đủ mọi dòng, sắp theo giờ scan; ngày không có giờ thì hiện đúng như sheet), có Tải Excel.
-    - Kho Hana: mọi tab có chữ SCAN, khối 4 cột [ngày giờ, tracking, tracking phụ, ghi chú]; mã ở cả
+    - Kho 7939 (Hana): mọi tab có chữ SCAN, khối 4 cột [ngày giờ, tracking, tracking phụ, ghi chú]; mã ở cả
       SCAN DAILY và Scan Giao Tri ra 2 dòng.
     - Jen (VMC…): tab kho (không REPACK, không tab chuyến), khối 3 cột; Tracking phụ = tracking đổi.
     - NONAME: tab VN, cột ngày + tracking + mã thứ 2.
     - Hàng về VN: thẻ đơn giản (số dòng, giờ đọc).
     - Ngày sau hôm nay + 1 (gõ nhầm năm) bị bỏ. Kết quả tách được nhớ trong web, chỉ tính lại khi dữ liệu nguồn đổi.
-  - Bảng *Tracking chưa đóng chuyến* (từ `ket_qua`, chuyến = "Chưa xếp chuyến", bỏ dòng "Tracking đổi của…"):
-    Tracking | Tracking đổi | NgayVeKho | Kho | Số ngày tồn | Note | repack 1 | Nguồn, tồn lâu nhất lên đầu, Tải Excel.
-    Hana chỉ tính phần đã gửi sang Jen; đóng chuyến riêng của Hana (tab chuyến H*, Drop…) chỉ có trong API /api/tra.
+  - Bảng *Tracking chưa đóng chuyến* (từ `ket_qua` file Jen + 7939, chuyến = "Chưa xếp chuyến" hoặc Kho "7939 → Jen",
+    bỏ dòng "Tracking đổi của…"): Tracking | Tracking đổi | NgayVeKho | Kho | Số ngày tồn | Note | repack 1 | Nguồn,
+    tồn lâu nhất lên đầu, Tải Excel. Hàng "7939 → Jen" (đã giao Jen, Jen chưa scan) tính tồn từ ngày giao.
 - **Tìm mã**: tìm một mã trong tất cả file, cả những dòng kho đã xóa.
 - **Dữ liệu**: xem nguyên văn từng tab, có lọc và phân trang.
 - **Dòng đã xóa**: lọc theo nguồn, chỉ mã mất hẳn, tìm mã.
@@ -242,18 +262,18 @@ Các trang:
   Tra lần lượt:
   1. `ket_qua` của mọi file Jen, cả file đã lưu trữ; có ở nhiều file thì lấy file mới nhất, các file còn lại
      ghi ở `cung_co_o`.
-  2. Tab chuyến riêng của Hana = tab có hàng tiêu đề "Ngày đóng chuyến | Trackings | Loại Hàng | Số Kg …" (không dựa
-     vào tên tab) → "Đã lên chuyến Hana H8 (30/11/26)" (tên dạng H8 …) hoặc "Đã lên chuyến Hana Drop 29/10 180.15 V60".
+  2. `ket_qua` file 7939, dòng có chuyến là tab chuyến 7939 → "Đã lên chuyến 7939 H8 (30/11/26)" (tên dạng H8 …) hoặc
+     "Đã lên chuyến 7939 Drop 29/10 180.15 V60".
      Mã đã có chuyến Jen trong ket_qua thì vẫn lấy chuyến Jen.
-  3. Tab SCAN của Hana → "Đang ở kho Hana (scan 24/09), chưa đóng chuyến".
-  4. Dòng kho đã xóa: xóa khỏi tab chuyến Hana vẫn báo đã lên chuyến Hana; còn lại "Không tìm thấy (kho đã xóa khỏi tab …)".
+  3. Dòng 7939 chưa lên chuyến → "Đang ở kho 7939 (scan 24/09)[, đã chuyển sang Jen 30/11/2026], chưa đóng chuyến".
+  4. Dòng kho đã xóa: xóa khỏi tab chuyến 7939 vẫn báo đã lên chuyến 7939; còn lại "Không tìm thấy (kho đã xóa khỏi tab …)".
   5. Vẫn không thấy → các tab **VN, MY, AMAZON CASE, RETURN SENDER, HOLD** (`TAB_NONAME` trong tra.py; tab mới phải
      kiểm bố cục rồi thêm tay) của các file NONAME đang bật (cột B, C), chỉ khớp **đúng mã** (cả 420+ZIP, không
      khớp đuôi số / wm) → "Ở noname", Note "NONAME 2026 – tab RETURN SENDER dòng 12" (số dòng thật trên sheet), NgayVeKho = cột A
      (HOLD có dòng chỉ có mã ở cột C, không ngày).
 - Mỗi mã trả `trang_thai`, `loai` (da_dong / tach / chua_xep / hana / khong_scan / noname / khong_thay), `nguon`, `dong`
   (các dòng ket_qua) và `hien_thi` (các cột tab Tra, xem dưới). POST trả đúng thứ tự mã gửi lên, kể cả ô trống.
-- Chỉ mục khớp nhớ trong web, dựng lại khi `ket_qua_tong.luc` hoặc dữ liệu Hana / NONAME đổi.
+- Chỉ mục khớp nhớ trong web, dựng lại khi `ket_qua_tong.luc` hoặc dữ liệu 7939 / NONAME đổi.
 
 **Tạo key** (staging và prod dùng 2 key khác nhau):
 
@@ -280,16 +300,16 @@ Người có quyền sửa file "Theo dõi chuyến" dán tracking vào cột A 
 A Mã tra | B Trạng thái | C Note | D NgayVeKho | E Kho | F Chuyến | G Ngày đóng chuyến | H track đóng chuyến |
 I repack 1 | J Thùng | K noname | L Cập nhật lúc (giờ tra)
 
-- B chỉ 4 giá trị: **Đã đóng chuyến** (xanh lá; cả Jen, Hana, tách, gộp, Không scan đã lên chuyến),
-  **Chưa xếp chuyến** (cam; gồm hàng đang ở kho Hana chưa lên chuyến; tách/2 kho mà còn kiện chưa xếp cũng vào đây),
+- B chỉ 4 giá trị: **Đã đóng chuyến** (xanh lá; cả Jen, 7939, tách, gộp, Không scan đã lên chuyến),
+  **Chưa xếp chuyến** (cam; gồm hàng đang ở kho 7939 chưa lên chuyến; tách/2 kho mà còn kiện chưa xếp cũng vào đây),
   **Ở noname** (tím nhạt; chỉ có ở file NONAME: C "NONAME 2026 – tab VN dòng 441", D = ngày giờ cột A,
   E "Noname"; nhiều dòng thì mỗi dòng một dòng trong ô), **Không tìm thấy** (đỏ).
 - C Note: mọi chi tiết, mỗi ý một dòng: mã cặp (tra mã chính → mã đổi / tracking phụ, tra mã đổi → mã chính;
   tra bằng đuôi/wm/thiếu 420 → mã đầy đủ), "tồn N ngày", "tách 3 kiện", "gộp kiện 10038", "wm", "Không scan",
-  "Đang ở kho Hana (scan 24/09)", "kho đã xóa ngày …", "cũng có ở VMC 8/2026".
-- F Chuyến: chuyến Hana ghi "Hana H8 (30/11/26)" / "Hana Drop 29/10 180.15 V60".
+  "Đang ở kho 7939 (scan 24/09)", "kho đã xóa ngày …", "cũng có ở VMC 8/2026".
+- F Chuyến: chuyến 7939 ghi "7939 H8 (30/11/26)" / "7939 Drop 29/10 180.15 V60".
 - H track đóng chuyến: mã kho scan lúc đóng chuyến (vd tra Z78533 → z78533E4107; tách → 943379-1, 943379-2…);
-  chuyến Hana thì là mã như trong tab chuyến Hana.
+  chuyến 7939 thì là mã như trong tab chuyến 7939.
 - Mã nhiều dòng (2 kho, tách nhiều kiện): mỗi dòng một giá trị trong cùng ô (dòng trùng bỏ); cột nào mọi dòng giống
   nhau (vd cùng chuyến V68) thì chỉ hiện 1 lần.
 - Phần hiển thị do API tính sẵn (trường `hien_thi`); `trang_thai`/`loai`/`dong` của API vẫn đầy đủ như cũ.
