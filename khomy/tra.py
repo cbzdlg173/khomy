@@ -399,7 +399,7 @@ def hien_thi(x, hom_nay):
         note.append(ve_vn.note((x["ve_vn"]["ngay"], x["ve_vn"]["chuyen"])))
         if _fedex_day_du(x["ve_vn"].get("ma", ""), ma):
             note.append(x["ve_vn"]["ma"])          # tra 12 số FedEx, file VN ghi mã vạch 34 số
-        if tt in ("chua_xep", "khong_thay", "noname"):
+        if tt in ("chua_xep", "khong_thay", "noname") or (kien and any(r["chuyen"] == xj.CHUA_XEP for r in rows)):
             note.append(CHUA_SCAN_CHUYEN)
         tt = "ve_vn"
     note += [f"kiện {n}/{tong} của {goc}" if goc else f"kiện {n}/{tong}, không có tracking gốc trong kho"
