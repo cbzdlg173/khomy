@@ -153,14 +153,17 @@ async def tq_scan(req):
 
 
 TIEU_DE_CD = ["Tracking", "Tracking đổi", "NgayVeKho", "Kho", "Số ngày tồn", "Note", "repack 1", "Nguồn"]
+TIEU_DE_VN = TIEU_DE_CD + ["Ngày về VN", "Chuyến VN"]
 
 
-async def tq_chua_dong(req):
-    """Tracking chưa đóng chuyến của mọi nguồn JEN và 7939 (HANA) đang bật, tồn lâu nhất lên đầu (?tai=1 để tải Excel).
+def _chua_dong():
+    """Dòng chưa đóng chuyến của mọi nguồn JEN và 7939 (HANA) đang bật, tồn lâu nhất lên đầu.
+    Trả (chưa về VN, đã về VN): mã có trong file "Hàng về VN" (ve_vn, đúng mã) tách sang danh sách thứ hai.
     Gồm cả hàng 7939 đã giao Jen mà Jen chưa scan (Kho "7939 → Jen"): tồn tính từ ngày giao (cột ngày đóng).
     Dòng không có NgayVeKho (vd kiện tách chưa có tracking gốc): tồn tính từ giờ repack 1 (nếu có)."""
+    from . import ve_vn
     from .xu_ly_jen import doc_ngay
-    ds = q("""SELECT k.tracking, k.tracking_doi, k.ngay_ve_kho, k.kho,
+    ds = q("""SELECT k.tracking, k.tracking_doi, k.track_dong, k.ngay_ve_kho, k.kho,
                      CASE WHEN k.kho = %s THEN k.dong_ngay ELSE k.ve_kho_ngay END AS tu_ngay,
                      k.note, k.repack1, n.ten AS nguon
               FROM ket_qua k JOIN nguon n ON n.id = k.nguon_id
@@ -168,6 +171,8 @@ async def tq_chua_dong(req):
                 AND (k.chuyen = 'Chưa xếp chuyến' OR k.kho = %s)
                 AND k.note NOT LIKE 'Tracking đổi của%%'
               ORDER BY n.kieu <> 'JEN', k.nguon_id, k.stt""", (KHO_GIAO_JEN, KHO_GIAO_JEN))
+    with _ket_noi() as conn:
+        vn = ve_vn.chi_muc(conn)
     hom_nay = dt.datetime.now(VN).date()
     for r in ds:
         tu = r.pop("tu_ngay")
@@ -176,15 +181,35 @@ async def tq_chua_dong(req):
             tu = d.date() if d else None
         r["_tu"] = tu
     ds.sort(key=lambda r: (r["_tu"] is None, r["_tu"] or hom_nay))  # sort ổn định: giữ thứ tự nguồn/stt
-    rows = []
+    chua, da = [], []
     for r in ds:
         tu = r.pop("_tu")
-        rows.append({"tracking": r["tracking"], "tracking_doi": r["tracking_doi"], "ngay_ve_kho": r["ngay_ve_kho"],
-                     "kho": r["kho"], "so_ngay_ton": (hom_nay - tu).days if tu else None,
-                     "note": r["note"], "repack1": r["repack1"], "nguon": r["nguon"]})
+        v = ve_vn.tim(vn, r["tracking"], r["tracking_doi"], "" if r["tracking"] else r["track_dong"])
+        h = {"tracking": r["tracking"], "tracking_doi": r["tracking_doi"],
+             "ngay_ve_kho": r["ngay_ve_kho"], "kho": r["kho"], "so_ngay_ton": (hom_nay - tu).days if tu else None,
+             "note": r["note"], "repack1": r["repack1"], "nguon": r["nguon"]}
+        if v:
+            da.append(h | {"ngay_ve_vn": f"{v[0]:%d/%m/%Y}" if v[0] else "", "chuyen_vn": v[1]})
+        else:
+            chua.append(h)
+    return chua, da
+
+
+async def tq_chua_dong(req):
+    """Tracking chưa đóng chuyến, BỎ mã đã về VN (?tai=1 để tải Excel)."""
+    rows = _chua_dong()[0]
     if req.query_params.get("tai"):
         return _excel(f"chua_dong_chuyen_{dt.datetime.now(VN):%Y%m%d}", TIEU_DE_CD,
                       [list(r.values()) for r in rows], (36, 36, 20, 11, 11, 24, 20, 16))
+    return _json(rows)
+
+
+async def tq_ve_vn_chua_scan(req):
+    """Đã về VN nhưng kho chưa scan chuyến: dòng chưa đóng chuyến có mã trong file "Hàng về VN" (?tai=1 để tải Excel)."""
+    rows = _chua_dong()[1]
+    if req.query_params.get("tai"):
+        return _excel(f"ve_vn_chua_scan_chuyen_{dt.datetime.now(VN):%Y%m%d}", TIEU_DE_VN,
+                      [list(r.values()) for r in rows], (36, 36, 20, 11, 11, 24, 20, 16, 12, 16))
     return _json(rows)
 
 
@@ -510,6 +535,7 @@ routes = [
     Route("/api/tong-quan", tong_quan),
     Route("/api/tong-quan/scan", tq_scan),
     Route("/api/tong-quan/chua-dong", tq_chua_dong),
+    Route("/api/tong-quan/ve-vn-chua-scan", tq_ve_vn_chua_scan),
     Route("/api/nguon", ds_nguon),
     Route("/api/nguon/them", them_nguon, methods=["POST"]),
     Route("/api/nguon/{id:int}/sua", sua_nguon, methods=["POST"]),

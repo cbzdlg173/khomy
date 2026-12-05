@@ -129,7 +129,11 @@ async function tongQuan() {
   <div class="card"><div class="bar" style="justify-content:space-between"><h2 style="margin:0">Tracking chưa đóng chuyến <span class="mu" id="cdSo"></span></h2>
     <button class="pri" onclick="location.href='/api/tong-quan/chua-dong?tai=1'">Tải Excel</button></div>
     <div class="mu" style="margin-bottom:8px">Gồm hàng tồn ở kho Jen, kho 7939, và hàng 7939 đã giao Jen mà Jen chưa scan (Kho “7939 → Jen”, tồn tính từ ngày giao).</div>
-    <div id="cd" class="mu">Đang tải…</div></div>`;
+    <div id="cd" class="mu">Đang tải…</div></div>
+  <div class="card"><div class="bar" style="justify-content:space-between"><h2 style="margin:0">Đã về VN nhưng kho chưa scan chuyến <span class="mu" id="vnSo"></span></h2>
+    <button class="pri" onclick="location.href='/api/tong-quan/ve-vn-chua-scan?tai=1'">Tải Excel</button></div>
+    <div class="mu" style="margin-bottom:8px">Mã chưa đóng chuyến ở kho nhưng đã có trong file “Hàng về VN” (khớp đúng mã, không khớp đuôi). Các mã này không nằm trong bảng trên.</div>
+    <div id="vn" class="mu">Đang tải…</div></div>`;
   const xl = $('#xemLoi');
   if (xl) xl.onclick = e => { e.preventDefault();
     $('#dlgBody').innerHTML = `<h2>Lỗi lần đọc gần nhất</h2>${esc(lc.ghi_chu || '')}<div>${d.loi.map(x => `<div class="err"><b>${esc(x.ten)}</b> · ${esc(x.tab)}: ${esc(x.ket_qua)}</div>`).join('')}</div>`;
@@ -145,6 +149,11 @@ async function tongQuan() {
   $('#cd').className = 'wrap';
   $('#cd').innerHTML = `<table class="raw"><tr><th>Tracking</th><th>Tracking đổi</th><th>NgayVeKho</th><th>Kho</th><th>Số ngày tồn</th><th>Note</th><th>repack 1</th><th>Nguồn</th></tr>
     ${cd.map(r => `<tr><td>${esc(r.tracking)}</td><td>${esc(r.tracking_doi)}</td><td>${esc(r.ngay_ve_kho)}</td><td>${esc(r.kho)}</td><td class="n">${r.so_ngay_ton ?? ''}</td><td>${esc(r.note)}</td><td>${esc(r.repack1)}</td><td>${esc(r.nguon)}</td></tr>`).join('')}</table>`;
+  const vn = await api('/api/tong-quan/ve-vn-chua-scan');
+  $('#vnSo').textContent = `(${so(vn.length)})`;
+  $('#vn').className = 'wrap';
+  $('#vn').innerHTML = `<table class="raw"><tr><th>Tracking</th><th>Tracking đổi</th><th>NgayVeKho</th><th>Kho</th><th>Số ngày tồn</th><th>Note</th><th>repack 1</th><th>Nguồn</th><th>Ngày về VN</th><th>Chuyến VN</th></tr>
+    ${vn.map(r => `<tr><td>${esc(r.tracking)}</td><td>${esc(r.tracking_doi)}</td><td>${esc(r.ngay_ve_kho)}</td><td>${esc(r.kho)}</td><td class="n">${r.so_ngay_ton ?? ''}</td><td>${esc(r.note)}</td><td>${esc(r.repack1)}</td><td>${esc(r.nguon)}</td><td>${esc(r.ngay_ve_vn)}</td><td>${esc(r.chuyen_vn)}</td></tr>`).join('')}</table>`;
 }
 
 function theNguon(n, el) {

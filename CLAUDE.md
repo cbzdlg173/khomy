@@ -95,6 +95,7 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
 - Thẻ mỗi nguồn: ngày mới nhất = ngày scan lớn nhất trong sheet; "ngày trước đó" = ngày có dữ liệu liền trước; N tracking = số mã khác nhau; bảng hiện đủ dòng (mã trùng 2 sheet vẫn 2 dòng). Ngày > hôm nay+1 bỏ qua.
 - 7939 (Hana): tab có SCAN, khối 4 cột. Jen: tab kho, khối 3 cột (tracking phụ = tracking đổi). NONAME: tab VN. Hàng về VN: thẻ đơn giản.
 - Bảng chưa đóng chuyến: `ket_qua` (Jen + 7939) chuyến "Chưa xếp chuyến" hoặc Kho "7939 → Jen", bỏ "Tracking đổi của…", có cột Nguồn, tồn lâu nhất lên đầu.
+  Mã đã về VN (`ve_vn`) tách sang bảng riêng "Đã về VN nhưng kho chưa scan chuyến" (`/api/tong-quan/ve-vn-chua-scan[?tai=1]`).
 - API: `/api/tong-quan`, `/api/tong-quan/scan?nguon_id=&ngay=YYYY-MM-DD[&tai=1]`, `/api/tong-quan/chua-dong[?tai=1]`.
 
 ## Bước 4 – API tra + tab "Tra" (`khomy/tra.py`, `apps_script/tra_tracking.gs`, chốt 05/12/2026)
@@ -104,10 +105,14 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
   ("Đã lên chuyến 7939 H8 (30/11/26)" / "7939 <tên tab>", cũng thay cho "Chưa xếp chuyến" của Jen; mỗi dòng chuyến hiện 1 lần) → dòng 7939 chưa lên chuyến ("Đang ở kho 7939 (scan …)") → `dong_da_xoa` (xóa khỏi tab chuyến 7939 vẫn = đã lên chuyến 7939).
   → cuối cùng NONAME tab VN, MY, AMAZON CASE, RETURN SENDER, HOLD (`TAB_NONAME`; cột B, C, chỉ khớp đúng mã cac_khoa, không đuôi/wm; tab mới phải kiểm bố cục rồi thêm tay)
   → "Ở noname", Note "NONAME 2026 – tab RETURN SENDER dòng 12" (`raw_dong.dong` = số dòng thật trên sheet).
-- `loai`: da_dong / tach / chua_xep / hana / khong_scan / noname / khong_thay. Chỉ mục nhớ trong web, dựng lại khi `ket_qua_tong.luc`/raw 7939/raw NONAME đổi.
+  → sau cùng **Đã về VN** (ưu tiên cao nhất, `khomy/ve_vn.py`): mã tra / tracking / tracking đổi của dòng tìm được có trong file
+  "Hàng về VN" (Sheet1: A ngày yyyy-mm-dd, C chuyến "V65+H6- 7121", D TRACKING; chỉ dữ liệu 2026; khớp cac_khoa, không đuôi;
+  ngày trống/sai dạng → ngày sớm nhất cùng chuyến; nhiều lượt → mới nhất). Note "về VN 26/11/2026 – V65+H6"
+  (+ "kho chưa scan chuyến" nếu trước đó Chưa xếp / Không tìm thấy / Ở noname); loai cũ giữ ở `loai_kho`.
+- `loai`: ve_vn / da_dong / tach / chua_xep / hana / khong_scan / noname / khong_thay. Chỉ mục nhớ trong web, dựng lại khi `ket_qua_tong.luc`/raw 7939/raw NONAME đổi.
 - Apps Script `tra_tracking.gs` là script DUY NHẤT trong dự án của Sheet "Theo dõi chuyến" (`1z5Sd3JWC5Pks5OnTyX_ZVvJPUvGlmKcGhvXPaLgvxts`;
   bản 13 / Mã.gs bỏ 05/12/2026): tự có `onOpen` (menu Kho Mỹ), không onEdit đơn giản, tên khác tiền tố `khomyTra_`.
   Trigger installable `khomyTra_khiSua` do chủ file cài; URL + key ở User Properties chủ file; chỉ khóa tab "Tra" (chừa A2:A).
-  Tab Tra (chốt 05/12): A Mã tra | B Trạng thái (chỉ Đã đóng / Chưa xếp / Ở noname (tím) / Không tìm thấy) | C Note (mọi chi tiết, mã cặp) |
-  D NgayVeKho | E Kho | F Chuyến | G Ngày đóng | H track đóng chuyến | I repack 1 | J Thùng | K noname | L Cập nhật lúc. API tính sẵn ở `hien_thi`.
+  Tab Tra (chốt 05/12): A Mã tra | B Trạng thái (chỉ Đã về VN (xanh đậm) / Đã đóng / Chưa xếp / Ở noname (tím) / Không tìm thấy) | C Note (mọi chi tiết, mã cặp) |
+  D NgayVeKho | E Kho | F Chuyến | G Ngày đóng | H track đóng chuyến | I repack 1 | J Thùng | K Cập nhật lúc (cột noname bỏ). API tính sẵn ở `hien_thi`.
   Hướng dẫn: README mục "API tra tracking".

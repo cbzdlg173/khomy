@@ -305,9 +305,12 @@ curl -s -H "X-API-Key: $K" "http://127.0.0.1:8092/api/tra?ma=1Z1610XX0396802899,
 Người có quyền sửa file "Theo dõi chuyến" dán tracking vào cột A (từ dòng 2) của tab **Tra**, kết quả tự hiện:
 
 A Mã tra | B Trạng thái | C Note | D NgayVeKho | E Kho | F Chuyến | G Ngày đóng chuyến | H track đóng chuyến |
-I repack 1 | J Thùng | K noname | L Cập nhật lúc (giờ tra)
+I repack 1 | J Thùng | K Cập nhật lúc (giờ tra)   (cột noname bỏ 05/12/2026: dán script mới rồi chạy
+"Kho Mỹ → Làm lại tiêu đề + tra lại tất cả")
 
-- B chỉ 4 giá trị: **Đã đóng chuyến** (xanh lá; cả Jen, 7939, tách, gộp, Không scan đã lên chuyến),
+- B 5 giá trị: **Đã về VN** (xanh đậm, chữ trắng; ưu tiên cao nhất: mã có trong file "Hàng về VN", khớp đúng mã;
+  C đầu tiên "về VN 26/11/2026 – V65+H6", thêm "kho chưa scan chuyến" nếu kho chưa xếp / không tìm thấy / ở noname),
+  **Đã đóng chuyến** (xanh lá; cả Jen, 7939, tách, gộp, Không scan đã lên chuyến),
   **Chưa xếp chuyến** (cam; gồm hàng đang ở kho 7939 chưa lên chuyến; tách/2 kho mà còn kiện chưa xếp cũng vào đây),
   **Ở noname** (tím nhạt; chỉ có ở file NONAME: C "NONAME 2026 – tab VN dòng 441", D = ngày giờ cột A,
   E "Noname"; nhiều dòng thì mỗi dòng một dòng trong ô), **Không tìm thấy** (đỏ).
@@ -344,16 +347,16 @@ Chỉ prod dùng được (Google gọi từ ngoài vào cổng 8092 công khai)
    - Kiểm tra trigger: Apps Script → *Trình kích hoạt* (đồng hồ) phải có `khomyTra_khiSua` – Từ bảng tính – Khi chỉnh sửa,
      chủ sở hữu là tài khoản chủ file.
 5. **Kho Mỹ → Cài bảo vệ tab Tra**: khóa tab "Tra", chừa A2:A cho mọi người sửa (các tab khác giữ nguyên).
-6. Dán thử vài mã vào A2… → B→L tự hiện sau vài giây.
+6. Dán thử vài mã vào A2… → B→K tự hiện sau vài giây.
 
 Dán mã: nên dán bằng **Ctrl+Shift+V** (chỉ dán giá trị) để mã toàn số không bị đổi thành dạng 9.4E+21.
 
 **Kiểm tra bằng tài khoản khác** (một gmail có quyền sửa file):
 
 1. Mở file → không thấy menu "Kho Mỹ".
-2. Dán mã vào cột A tab Tra → kết quả tự hiện ở B→L (script chạy bằng quyền chủ file).
+2. Dán mã vào cột A tab Tra → kết quả tự hiện ở B→K (script chạy bằng quyền chủ file).
 3. Thử gõ vào ô cột B hoặc dòng 1 → bị chặn ("Bạn đang cố gắng chỉnh sửa một dải ô được bảo vệ").
-4. Xóa một mã ở cột A → B→L dòng đó tự xóa.
+4. Xóa một mã ở cột A → B→K dòng đó tự xóa.
 5. Các tab khác vẫn sửa được như cũ.
 
 Lưu ý: người có quyền sửa file vẫn mở được Apps Script và sửa code (code chạy bằng quyền chủ file). Đã chấp nhận

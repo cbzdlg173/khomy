@@ -11,6 +11,8 @@ Nguồn tra, theo thứ tự:
   5. Vẫn không thấy -> các tab TAB_NONAME (VN, MY, AMAZON CASE, RETURN SENDER, HOLD) của mọi file NONAME đang bật
      (cột B, C), CHỈ khớp đúng mã (cac_khoa, cả 420+ZIP), không khớp đuôi số / wm -> "Ở noname",
      Note "NONAME 2026 – tab RETURN SENDER dòng 12" (số dòng thật trên sheet).
+  6. Cuối cùng: mã tra (hoặc tracking / tracking đổi của các dòng tìm được) có trong file "Hàng về VN" (ve_vn, đúng mã,
+     không đuôi) -> loai "ve_vn", trạng thái "Đã về VN" (ưu tiên cao nhất); loai cũ giữ ở "loai_kho".
 Chỉ mục giữ trong bộ nhớ, dựng lại khi ket_qua_tong / dữ liệu thô 7939 / NONAME đổi.
 """
 import datetime as dt
@@ -18,7 +20,7 @@ import logging
 import re
 import time
 
-from . import xu_ly, xu_ly_7939 as x7, xu_ly_jen as xj
+from . import ve_vn, xu_ly, xu_ly_7939 as x7, xu_ly_jen as xj
 
 log = logging.getLogger("khomy.tra")
 VN = dt.timezone(dt.timedelta(hours=7))
@@ -252,6 +254,14 @@ def tra(conn, ds_ma, hom_nay=None):
         for x in can_xoa:
             if x["loai"] == "khong_thay":
                 _tim_noname(x, bo)
+    vn = ve_vn.chi_muc(conn)
+    for x in nho.values():
+        if xj.chuan(x["ma"]):
+            v = ve_vn.tim(vn, x["ma"], *[m for r in x["dong"] for m in (r["tracking"], r["tracking_doi"])])
+            if v:
+                x["ve_vn"] = {"ngay": v[0], "chuyen": v[1]}
+                x["loai_kho"], x["loai"] = x["loai"], "ve_vn"
+                x["trang_thai"] = "Đã " + ve_vn.note(v) + (f"; kho: {x['trang_thai']}" if x["trang_thai"] else "")
     for x in nho.values():
         x["hien_thi"] = hien_thi(x, hom_nay)
         x.pop("_them", None)
@@ -337,27 +347,36 @@ def _ghi_chu_da_xoa(conn, ds, bo):
 
 # ---------------- hiển thị cho tab "Tra" (Sheet Theo dõi chuyến) ----------------
 TOM_TAT = {"da_dong": "Đã đóng chuyến", "chua_xep": "Chưa xếp chuyến", "khong_thay": "Không tìm thấy",
-           "noname": "Ở noname"}
-COT_HIEN = ["ngay_ve_kho", "kho", "chuyen", "ngay_dong", "track_dong", "repack1", "thung", "noname"]
+           "noname": "Ở noname", "ve_vn": "Đã về VN"}
+COT_HIEN = ["ngay_ve_kho", "kho", "chuyen", "ngay_dong", "track_dong", "repack1", "thung"]
+CHUA_SCAN_CHUYEN = "kho chưa scan chuyến"
 NOTE_CHUYEN_7939 = "Chuyến 7939"
 _NOTE_DA_XU_LY = ("Tách", "Gộp", "wm", "Không scan", NOTE_CHUYEN_7939, "Tracking đổi của")
 
 
 def hien_thi(x, hom_nay):
-    """Các cột của tab Tra: trang_thai chỉ 4 giá trị (Đã đóng / Chưa xếp / Ở noname / Không tìm thấy), note = mọi chi tiết (mỗi ý một dòng),
+    """Các cột của tab Tra: trang_thai chỉ 5 giá trị (Đã về VN / Đã đóng / Chưa xếp / Ở noname / Không tìm thấy),
+    note = mọi chi tiết (mỗi ý một dòng; đã về VN: "về VN 26/11/2026 – V65+H6" đầu tiên),
     các cột còn lại nối các dòng bằng xuống dòng (dòng trùng chỉ 1 lần)."""
     ma, rows = x["ma"], x["dong"]
     if not xj.chuan(ma):
         return {"trang_thai": "", "mau": "", "note": "", **{c: "" for c in COT_HIEN}}
-    if x["loai"] in ("khong_thay", "noname"):
-        tt = x["loai"]
-    elif x["loai"] == "hana" or any(r["chuyen"] == xj.CHUA_XEP for r in rows):
+    loai = x.get("loai_kho", x["loai"])
+    if loai in ("khong_thay", "noname"):
+        tt = loai
+    elif loai == "hana" or any(r["chuyen"] == xj.CHUA_XEP for r in rows):
         tt = "chua_xep"
     else:
         tt = "da_dong"
     k_ma = xj.cac_khoa(ma)
     kien = x.get("_kien") or []
-    note = [f"kiện {n}/{tong} của {goc}" if goc else f"kiện {n}/{tong}, không có tracking gốc trong kho"
+    note = []
+    if x.get("ve_vn"):
+        note.append(ve_vn.note((x["ve_vn"]["ngay"], x["ve_vn"]["chuyen"])))
+        if tt in ("chua_xep", "khong_thay", "noname"):
+            note.append(CHUA_SCAN_CHUYEN)
+        tt = "ve_vn"
+    note += [f"kiện {n}/{tong} của {goc}" if goc else f"kiện {n}/{tong}, không có tracking gốc trong kho"
             for n, tong, goc in kien]                                   # tra đúng mã kiện tách
     for r in rows:
         # mã cặp: tra mã chính -> mã đổi / tracking phụ; tra mã đổi -> mã chính

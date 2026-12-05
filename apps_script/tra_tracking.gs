@@ -4,20 +4,20 @@
  *
  * - Tự có onOpen (menu "Kho Mỹ"); không khai báo onEdit đơn giản. Tên khác đều có tiền tố khomyTra_.
  * - Trigger onEdit installable (hàm khomyTra_khiSua) do CHỦ FILE cài qua "Kho Mỹ → Cài đặt",
- *   nên chạy bằng quyền chủ file và ghi được vào cột B→L đã khóa.
+ *   nên chạy bằng quyền chủ file và ghi được vào cột B→K đã khóa.
  * - URL API và key lưu ở User Properties của chủ file (người sửa khác không đọc được).
  */
 
 var khomyTra_TAB = 'Tra';
 var khomyTra_TIEU_DE = ['Mã tra', 'Trạng thái', 'Note', 'NgayVeKho', 'Kho', 'Chuyến', 'Ngày đóng chuyến',
-  'track đóng chuyến', 'repack 1', 'Thùng', 'noname', 'Cập nhật lúc'];
-var khomyTra_COT_API = ['note', 'ngay_ve_kho', 'kho', 'chuyen', 'ngay_dong', 'track_dong', 'repack1', 'thung',
-  'noname'];                                           // C→K
-var khomyTra_SO_COT = 11;                              // B→L
+  'track đóng chuyến', 'repack 1', 'Thùng', 'Cập nhật lúc'];
+var khomyTra_COT_API = ['note', 'ngay_ve_kho', 'kho', 'chuyen', 'ngay_dong', 'track_dong', 'repack1',
+  'thung'];                                            // C→J (cột noname bỏ 05/12/2026)
+var khomyTra_SO_COT = 10;                              // B→K
 var khomyTra_COT_CU = 14;                              // bản cũ dùng tới cột N: xóa sạch khi làm lại tiêu đề
 var khomyTra_LO = 2000;                                // tối đa mã mỗi lần gọi API
 var khomyTra_MAU = {                                   // màu cột Trạng thái (theo hien_thi.mau của API)
-  da_dong: '#c6efce', chua_xep: '#ffd8a8', noname: '#e1d5f5', khong_thay: '#f4a6a6', loi: '#e0e0e0'
+  ve_vn: '#38761d', da_dong: '#c6efce', chua_xep: '#ffd8a8', noname: '#e1d5f5', khong_thay: '#f4a6a6', loi: '#e0e0e0'
 };
 var khomyTra_MUI_GIO = 'Asia/Ho_Chi_Minh';
 
@@ -182,7 +182,7 @@ function khomyTra_lamLaiTieuDe() {
 }
 
 
-// ---------------- lõi: gọi API, ghi B→L ----------------
+// ---------------- lõi: gọi API, ghi B→K ----------------
 /** Đọc cột A. Ô đã bị Sheets đổi thành số lớn (mất chữ số, vd 9.4E+21) -> trả {loi} để báo dán lại. */
 function khomyTra_docCotA_(sh, r0, n) {
   var rg = sh.getRange(r0, 1, n, 1), v = rg.getValues(), hien = rg.getDisplayValues(), hong = false;
@@ -216,13 +216,13 @@ function khomyTra_ngayGio_(iso) {
   return iso ? Utilities.formatDate(new Date(iso), khomyTra_MUI_GIO, 'dd/MM/yyyy HH:mm') : '';
 }
 
-/** Tra các mã ở cột A (từ dòng r0) rồi ghi B→L; ô A trống thì xóa kết quả dòng đó. */
+/** Tra các mã ở cột A (từ dòng r0) rồi ghi B→K; ô A trống thì xóa kết quả dòng đó. */
 function khomyTra_traVaGhi_(sh, r0, cotA) {
   var n = cotA.length, out = [], nen = [];
   var ma = cotA.map(function (x) { return typeof x === 'string' ? x : ''; });   // ô lỗi: gửi rỗng
   var vung = sh.getRange(r0, 2, n, khomyTra_SO_COT);
   if (!ma.some(function (m) { return m.trim(); }) && cotA.every(function (x) { return typeof x === 'string'; })) {
-    vung.clearContent().setBackground(null);
+    vung.clearContent().setBackground(null).setFontColor(null);
     return;
   }
   var bay = Utilities.formatDate(new Date(), khomyTra_MUI_GIO, 'dd/MM/yyyy HH:mm');
@@ -237,6 +237,7 @@ function khomyTra_traVaGhi_(sh, r0, cotA) {
       nen.push(khomyTra_nenDong_(trong ? null : khomyTra_MAU.loi));
     }
     vung.setNumberFormat('@').setValues(out).setBackgrounds(nen);
+    vung.offset(0, 0, n, 1).setFontColor(null);
     return;
   }
   kq.ket_qua.forEach(function (x, i) {
@@ -263,6 +264,7 @@ function khomyTra_traVaGhi_(sh, r0, cotA) {
     nen.push(khomyTra_nenDong_(khomyTra_MAU[h.mau] || null));
   });
   vung.setNumberFormat('@').setValues(out).setBackgrounds(nen).setVerticalAlignment('top');
+  vung.offset(0, 0, n, 1).setFontColors(nen.map(function (h) { return [h[0] === khomyTra_MAU.ve_vn ? '#ffffff' : null]; }));
   sh.getRange('A1').setNote('Dữ liệu cập nhật lúc ' + khomyTra_ngayGio_(kq.cap_nhat_luc) +
     ' (giờ VN). Tra lần cuối ' + bay + '.');
 }
