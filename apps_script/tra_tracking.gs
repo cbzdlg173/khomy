@@ -1,0 +1,236 @@
+/**
+ * Tra tracking kho Mỹ – dán thành file MỚI "tra_tracking.gs" trong dự án Apps Script của
+ * file "Theo dõi chuyến". Không đè file cũ (bản 13).
+ *
+ * - Mọi tên toàn cục bắt đầu bằng khomyTra_ (không khai báo onOpen / onEdit, không đụng bản 13).
+ * - Menu: thêm 1 dòng `khomyTra_themMenu();` vào onOpen sẵn có của bản 13.
+ * - Trigger onEdit installable (hàm khomyTra_khiSua) do CHỦ FILE cài qua "Kho Mỹ → Cài đặt",
+ *   nên chạy bằng quyền chủ file và ghi được vào cột B→N đã khóa.
+ * - URL API và key lưu ở User Properties của chủ file (người sửa khác không đọc được).
+ */
+
+var khomyTra_TAB = 'Tra';
+var khomyTra_TIEU_DE = ['Tracking', 'Trạng thái', 'Tracking', 'Note', 'NgayVeKho', 'Tracking đổi', 'Kho',
+  'Chuyến', 'Ngày đóng chuyến', 'track đóng chuyến', 'repack 1', 'Thùng', 'noname', 'Cập nhật lúc'];
+var khomyTra_COT_API = ['tracking', 'note', 'ngay_ve_kho', 'tracking_doi', 'kho', 'chuyen', 'ngay_dong',
+  'track_dong', 'repack1', 'thung', 'noname'];          // cột C→M
+var khomyTra_SO_COT = 13;                              // B→N
+var khomyTra_LO = 2000;                                // tối đa mã mỗi lần gọi API
+var khomyTra_MAU = {
+  da_dong: '#c6efce', tach: '#c6efce', chua_xep: '#ffd8a8', hana: '#cfe2ff',
+  khong_scan: '#fadbe6', khong_thay: '#f4a6a6', loi: '#e0e0e0'
+};
+var khomyTra_MUI_GIO = 'Asia/Ho_Chi_Minh';
+
+
+// ---------------- menu (gọi từ onOpen của bản 13) ----------------
+function khomyTra_themMenu() {
+  // onOpen đơn giản: người dùng gmail khác nhận email rỗng -> không thấy menu.
+  // Sau lần Cài đặt đầu, chỉ đúng email chủ file (lưu ở Script Properties) mới thấy menu.
+  try {
+    var toi = Session.getActiveUser().getEmail();
+    var chu = PropertiesService.getScriptProperties().getProperty('KHOMY_TRA_CHU');
+    if (!toi || (chu && chu !== toi)) return;
+  } catch (e) {
+    return;
+  }
+  SpreadsheetApp.getUi().createMenu('Kho Mỹ')
+    .addItem('Tra lại tất cả', 'khomyTra_traLaiTatCa')
+    .addItem('Xóa kết quả', 'khomyTra_xoaKetQua')
+    .addSeparator()
+    .addItem('Cài đặt (URL, key, trigger)', 'khomyTra_caiDat')
+    .addItem('Cài bảo vệ tab Tra', 'khomyTra_caiBaoVe')
+    .addToUi();
+}
+
+function khomyTra_laChu_() {
+  var chu = SpreadsheetApp.getActive().getOwner();
+  var toi = Session.getEffectiveUser().getEmail();
+  if (!chu || !toi || chu.getEmail() !== toi) {
+    throw new Error('Chỉ chủ file được chạy chức năng này.');
+  }
+  PropertiesService.getScriptProperties().setProperty('KHOMY_TRA_CHU', toi);   // để onOpen biết ai là chủ
+}
+
+function khomyTra_tab_(tao) {
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getSheetByName(khomyTra_TAB);
+  if (!sh && tao) {
+    sh = ss.insertSheet(khomyTra_TAB);
+    sh.getRange('A2:A').setNumberFormat('@');   // mã toàn số không bị đổi thành 9.4E+21
+  }
+  if (sh && !sh.getRange('A1').getValue()) {
+    sh.getRange(1, 1, 1, khomyTra_TIEU_DE.length).setValues([khomyTra_TIEU_DE]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+
+// ---------------- Cài đặt: URL + key + trigger ----------------
+function khomyTra_caiDat() {
+  khomyTra_laChu_();
+  var ui = SpreadsheetApp.getUi();
+  var pr = PropertiesService.getUserProperties();
+  var urlCu = pr.getProperty('KHOMY_URL') || '';
+
+  var r = ui.prompt('Kho Mỹ – Cài đặt (1/2)',
+    'URL web khomy (vd http://103.163.219.238:8092)' + (urlCu ? '\nĐang dùng: ' + urlCu + ' (để trống = giữ)' : ''),
+    ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var url = r.getResponseText().trim().replace(/\/+$/, '') || urlCu;
+  if (!/^https?:\/\//.test(url)) { ui.alert('URL phải bắt đầu bằng http:// hoặc https://'); return; }
+
+  r = ui.prompt('Kho Mỹ – Cài đặt (2/2)',
+    'API key (KHOMY_API_KEYS trong .env)' + (pr.getProperty('KHOMY_KEY') ? '\n(để trống = giữ key cũ)' : ''),
+    ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var key = r.getResponseText().trim() || pr.getProperty('KHOMY_KEY') || '';
+  if (!key) { ui.alert('Chưa có API key.'); return; }
+
+  pr.setProperties({KHOMY_URL: url, KHOMY_KEY: key});
+
+  // Trigger: chỉ xóa/cài trigger của chính script này (lọc theo tên hàm), không đụng trigger bản 13.
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'khomyTra_khiSua') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('khomyTra_khiSua').forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
+
+  khomyTra_tab_(true);
+  try {
+    var kq = khomyTra_goiApi_(['TEST']);
+    ui.alert('Đã lưu cài đặt và cài trigger.\nKết nối API OK, dữ liệu cập nhật lúc ' +
+      khomyTra_ngayGio_(kq.cap_nhat_luc) + '.\n\nTiếp theo: chạy "Kho Mỹ → Cài bảo vệ tab Tra".');
+  } catch (e) {
+    ui.alert('Đã lưu cài đặt và cài trigger, nhưng gọi API lỗi:\n' + e.message);
+  }
+}
+
+
+// ---------------- Cài bảo vệ: chỉ khóa tab Tra, chừa A2:A ----------------
+function khomyTra_caiBaoVe() {
+  khomyTra_laChu_();
+  var sh = khomyTra_tab_(true);
+  sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) { p.remove(); });
+  sh.getRange('A2:A').setNumberFormat('@');
+  var p = sh.protect().setDescription('khomyTra: chỉ sửa cột A (A2:A)');
+  p.setUnprotectedRanges([sh.getRange('A2:A')]);
+  p.addEditor(Session.getEffectiveUser());
+  p.removeEditors(p.getEditors());               // chủ file luôn còn quyền
+  if (p.canDomainEdit()) p.setDomainEdit(false);
+  SpreadsheetApp.getUi().alert('Đã khóa tab "' + khomyTra_TAB + '": mọi người chỉ sửa được cột A từ dòng 2.\n' +
+    'Các tab khác không thay đổi.');
+}
+
+
+// ---------------- trigger onEdit (installable) ----------------
+function khomyTra_khiSua(e) {
+  if (!e || !e.range) return;
+  var rg = e.range, sh = rg.getSheet();
+  if (sh.getName() !== khomyTra_TAB || rg.getColumn() !== 1) return;
+  var r0 = Math.max(2, rg.getRow()), r1 = rg.getLastRow();
+  if (r1 < r0) return;
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(60000)) return;
+  try {
+    for (var a = r0; a <= r1; a += khomyTra_LO) {
+      var n = Math.min(khomyTra_LO, r1 - a + 1);
+      khomyTra_traVaGhi_(sh, a, sh.getRange(a, 1, n, 1).getDisplayValues().map(function (x) { return x[0]; }));
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+
+// ---------------- menu: tra lại / xóa ----------------
+function khomyTra_traLaiTatCa() {
+  khomyTra_laChu_();
+  var sh = khomyTra_tab_(true), cuoi = sh.getLastRow();
+  if (cuoi < 2) return;
+  for (var a = 2; a <= cuoi; a += khomyTra_LO) {
+    var n = Math.min(khomyTra_LO, cuoi - a + 1);
+    khomyTra_traVaGhi_(sh, a, sh.getRange(a, 1, n, 1).getDisplayValues().map(function (x) { return x[0]; }));
+  }
+  SpreadsheetApp.getActive().toast('Đã tra lại ' + (cuoi - 1) + ' dòng.', 'Kho Mỹ');
+}
+
+function khomyTra_xoaKetQua() {
+  khomyTra_laChu_();
+  var sh = khomyTra_tab_(true), cuoi = sh.getLastRow();
+  if (cuoi < 2) return;
+  sh.getRange(2, 2, cuoi - 1, khomyTra_SO_COT).clearContent().setBackground(null);
+}
+
+
+// ---------------- lõi: gọi API, ghi B→N ----------------
+function khomyTra_goiApi_(ds) {
+  var pr = PropertiesService.getUserProperties();
+  var url = pr.getProperty('KHOMY_URL'), key = pr.getProperty('KHOMY_KEY');
+  if (!url || !key) throw new Error('Chủ file chưa chạy "Kho Mỹ → Cài đặt".');
+  var res = UrlFetchApp.fetch(url + '/api/tra', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: {'X-API-Key': key}, payload: JSON.stringify({ma: ds})
+  });
+  var body = res.getContentText(), d;
+  try { d = JSON.parse(body); } catch (e) { d = {loi: body.slice(0, 200)}; }
+  if (res.getResponseCode() !== 200) throw new Error('API ' + res.getResponseCode() + ': ' + (d.loi || ''));
+  return d;
+}
+
+function khomyTra_ngayGio_(iso) {
+  return iso ? Utilities.formatDate(new Date(iso), khomyTra_MUI_GIO, 'dd/MM/yyyy HH:mm') : '';
+}
+
+/** Tra các mã ở cột A (từ dòng r0) rồi ghi B→N; ô A trống thì xóa kết quả dòng đó. */
+function khomyTra_traVaGhi_(sh, r0, ma) {
+  var n = ma.length, out = [], nen = [];
+  var vung = sh.getRange(r0, 2, n, khomyTra_SO_COT);
+  if (!ma.some(function (m) { return String(m).trim(); })) {
+    vung.clearContent().setBackground(null);
+    return;
+  }
+  var bay = Utilities.formatDate(new Date(), khomyTra_MUI_GIO, 'dd/MM/yyyy HH:mm');
+  var kq;
+  try {
+    kq = khomyTra_goiApi_(ma);
+  } catch (e) {
+    for (var i = 0; i < n; i++) {
+      var trong = !String(ma[i]).trim();
+      out.push(khomyTra_dongTrong_(trong ? '' : 'Lỗi: ' + e.message, trong ? '' : bay));
+      nen.push(khomyTra_nenDong_(trong ? null : khomyTra_MAU.loi));
+    }
+    vung.setNumberFormat('@').setValues(out).setBackgrounds(nen);
+    return;
+  }
+  kq.ket_qua.forEach(function (x) {
+    if (!x.ma || !String(x.ma).trim()) {
+      out.push(khomyTra_dongTrong_('', ''));
+      nen.push(khomyTra_nenDong_(null));
+      return;
+    }
+    var hang = [x.trang_thai + (x.cung_co_o && x.cung_co_o.length ? ' (cũng có ở ' + x.cung_co_o.join(', ') + ')' : '')];
+    khomyTra_COT_API.forEach(function (c) {
+      hang.push((x.dong || []).map(function (d) { return d[c] || ''; }).join('\n').replace(/^\n+$/, ''));
+    });
+    hang.push(bay);
+    out.push(hang);
+    nen.push(khomyTra_nenDong_(khomyTra_MAU[x.loai] || null));
+  });
+  vung.setNumberFormat('@').setValues(out).setBackgrounds(nen).setVerticalAlignment('top');
+  sh.getRange('A1').setNote('Dữ liệu cập nhật lúc ' + khomyTra_ngayGio_(kq.cap_nhat_luc) +
+    ' (giờ VN). Tra lần cuối ' + bay + '.');
+}
+
+function khomyTra_dongTrong_(b, n) {
+  var h = [b];
+  for (var i = 0; i < khomyTra_SO_COT - 2; i++) h.push('');
+  h.push(n);
+  return h;
+}
+
+function khomyTra_nenDong_(mauB) {
+  var h = [mauB];
+  for (var i = 1; i < khomyTra_SO_COT; i++) h.push(null);
+  return h;
+}

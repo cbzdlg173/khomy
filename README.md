@@ -19,6 +19,7 @@ khomy/
   khomy/xu_ly_jen.py   bước 2: xử lý file kiểu Jen (kho/repack/chuyến) thành bảng theo dõi
   khomy/xu_ly.py       chạy bước 2 cho mọi file Jen, ghi bảng ket_qua: python -m khomy.xu_ly
   khomy/tong_quan.py   bước 3: tách dòng scan theo ngày của từng nguồn (đọc thẳng raw_dong) cho trang Tổng quan
+  khomy/tra.py         API tra tracking /api/tra (Sheet "Theo dõi chuyến" gọi vào)
   khomy/web.py         giao diện web: python -m khomy.web
   khomy/static/        trang giao diện
   sql/001_schema.sql   tạo bảng + 4 nguồn (chạy lại nhiều lần không sao)
@@ -26,6 +27,7 @@ khomy/
   sql/003_lich_su_va_nguon.sql  lịch sử dòng bị xóa + quản lý link nguồn
   sql/004_ket_qua.sql  bảng kết quả bước 2
   sql/kiem_tra.sql     câu lệnh kiểm tra nhanh
+  apps_script/tra_tracking.gs  Apps Script tab "Tra" (dán vào file Theo dõi chuyến)
   tools/cap_quyen.py   cấp quyền đọc bằng tài khoản cá nhân (chạy 1 lần trên Windows)
   deploy/              file systemd (đọc 9h/11h, web)
 ```
@@ -222,12 +224,99 @@ Các trang:
     - Ngày sau hôm nay + 1 (gõ nhầm năm) bị bỏ. Kết quả tách được nhớ trong web, chỉ tính lại khi dữ liệu nguồn đổi.
   - Bảng *Tracking chưa đóng chuyến* (từ `ket_qua`, chuyến = "Chưa xếp chuyến", bỏ dòng "Tracking đổi của…"):
     Tracking | Tracking đổi | NgayVeKho | Kho | Số ngày tồn | Note | repack 1 | Nguồn, tồn lâu nhất lên đầu, Tải Excel.
-    Hana chỉ tính phần đã gửi sang Jen; đóng chuyến riêng của Hana (tab H1–H9) chưa xử lý.
+    Hana chỉ tính phần đã gửi sang Jen; đóng chuyến riêng của Hana (tab H1–H9) chỉ có trong API /api/tra.
 - **Tìm mã**: tìm một mã trong tất cả file, cả những dòng kho đã xóa.
 - **Dữ liệu**: xem nguyên văn từng tab, có lọc và phân trang.
 - **Dòng đã xóa**: lọc theo nguồn, chỉ mã mất hẳn, tìm mã.
 - **Nguồn**: thêm nguồn, đổi tài khoản đọc, tắt/bật, **Thay file mới**.
 - **Nhật ký**: các lần đọc, chi tiết từng tab.
+
+## API tra tracking + tab "Tra" trong Sheet "Theo dõi chuyến"
+
+### API `/api/tra`
+
+- `GET /api/tra?ma=A,B,C` hoặc `POST /api/tra` với `{"ma": ["A", "B", ...]}`, tối đa 2000 mã/lần.
+- Header `X-API-Key: <key>`. Key nằm trong `.env`: `KHOMY_API_KEYS=key1,key2` (nhiều key cách nhau dấu phẩy).
+  `/api/tra` không hỏi mật khẩu web; các trang khác vẫn hỏi.
+- Khớp như bước 2 (bỏ ký tự ẩn/khoảng trắng, 420+ZIP, wm ngắn, đuôi số, tracking đổi, cả mã ở dòng Không scan).
+  Tra lần lượt:
+  1. `ket_qua` của mọi file Jen, cả file đã lưu trữ; có ở nhiều file thì lấy file mới nhất, các file còn lại
+     ghi ở `cung_co_o`.
+  2. Tab chuyến riêng của Hana (H1, H2… vd "H8 30/11/26 - 518.2") → "Đã lên chuyến Hana H8 (30/11/26)".
+  3. Tab SCAN của Hana → "Đang ở kho Hana (scan 24/09), chưa đóng chuyến".
+  4. Dòng kho đã xóa: xóa khỏi tab H* vẫn báo đã lên chuyến Hana; còn lại "Không tìm thấy (kho đã xóa khỏi tab …)".
+- Mỗi mã trả `trang_thai`, `loai` (da_dong / tach / chua_xep / hana / khong_scan / khong_thay), `nguon`, `dong`
+  (các dòng ket_qua). POST trả đúng thứ tự mã gửi lên, kể cả ô trống.
+- Chỉ mục khớp nhớ trong web, dựng lại khi `ket_qua_tong.luc` hoặc dữ liệu Hana đổi.
+
+**Tạo key** (staging và prod dùng 2 key khác nhau):
+
+```bash
+cd /opt/khomy/prod     # hoặc staging
+K=$(venv/bin/python -c "import secrets;print(secrets.token_urlsafe(32))")
+printf '\nKHOMY_API_KEYS=%s\n' "$K" >> .env && systemctl restart khomy-web@prod
+echo "$K"              # chép key này để nhập vào Sheet, xong đóng terminal
+```
+
+Đổi key (khi lộ): sửa dòng `KHOMY_API_KEYS` trong `.env`, restart web, nhập lại key trong Sheet (Kho Mỹ → Cài đặt).
+
+**Thử bằng curl** (trên VPS; staging dùng cổng 8091):
+
+```bash
+K=$(grep '^KHOMY_API_KEYS' .env | cut -d= -f2- | cut -d, -f1)
+curl -s -H "X-API-Key: $K" "http://127.0.0.1:8092/api/tra?ma=1Z1610XX0396802899,R72103"
+```
+
+### Tab "Tra" (Apps Script)
+
+Người có quyền sửa file "Theo dõi chuyến" dán tracking vào cột A (từ dòng 2) của tab **Tra**, kết quả tự hiện
+ở B→N: Trạng thái | Tracking | Note | NgayVeKho | Tracking đổi | Kho | Chuyến | Ngày đóng chuyến |
+track đóng chuyến | repack 1 | Thùng | noname | Cập nhật lúc (giờ tra). Mã nhiều dòng (tách, 2 kho…) thì các giá trị
+nối xuống dòng trong cùng ô. Màu cột Trạng thái: đã đóng/tách = xanh lá, chưa xếp = cam, Hana = xanh dương,
+Không scan = hồng nhạt, không tìm thấy = đỏ. Ghi chú ô A1: "Dữ liệu cập nhật lúc …". Xóa mã ở cột A thì kết quả
+dòng đó tự xóa. Người khác chỉ sửa được cột A; menu "Kho Mỹ" chỉ chủ file thấy.
+
+Chỉ prod dùng được (Google gọi từ ngoài vào cổng 8092 công khai); staging chỉ thử bằng curl.
+
+**Chủ file làm một lần** (đăng nhập đúng tài khoản chủ file "Theo dõi chuyến"):
+
+1. Mở file → *Tiện ích mở rộng → Apps Script*. Đây là dự án đang có script bản 13: **không sửa, không dán đè**
+   file cũ. Bấm **+** cạnh *Tệp* → *Tập lệnh* → đặt tên `tra_tracking` → dán toàn bộ
+   `apps_script/tra_tracking.gs` → Lưu.
+2. Thêm menu: tìm hàm `onOpen` có sẵn của bản 13 (Ctrl+F "function onOpen") và thêm **một dòng** vào cuối thân hàm:
+   ```js
+   khomyTra_themMenu();
+   ```
+   Nếu bản 13 không có `onOpen` thì thêm vào cuối file `tra_tracking.gs`:
+   ```js
+   function onOpen() { khomyTra_themMenu(); }
+   ```
+   (Chỉ được có MỘT `onOpen` trong cả dự án.) Lưu.
+3. Quay lại Sheet, tải lại trang → menu **Kho Mỹ** hiện ra.
+4. **Kho Mỹ → Cài đặt**:
+   - Lần đầu Google hỏi cấp quyền: chọn tài khoản chủ file → "Google chưa xác minh ứng dụng này" →
+     *Nâng cao* → *Đi tới … (không an toàn)* → *Cho phép* (script tự viết, chỉ gọi tới VPS khomy).
+     Cấp xong chạy lại *Cài đặt*.
+   - Nhập URL `http://103.163.219.238:8092` rồi API key prod.
+   - Script lưu URL + key vào User Properties của chủ file (người sửa khác không đọc được), tạo tab "Tra" nếu chưa
+     có, cài trigger `khomyTra_khiSua` (chỉ xóa/cài trigger của chính nó, không đụng trigger bản 13) và gọi thử API.
+   - Kiểm tra trigger: Apps Script → *Trình kích hoạt* (đồng hồ) phải có `khomyTra_khiSua` – Từ bảng tính – Khi chỉnh sửa,
+     chủ sở hữu là tài khoản chủ file.
+5. **Kho Mỹ → Cài bảo vệ tab Tra**: khóa tab "Tra", chừa A2:A cho mọi người sửa (các tab khác giữ nguyên).
+6. Dán thử vài mã vào A2… → B→N tự hiện sau vài giây.
+
+Dán mã: nên dán bằng **Ctrl+Shift+V** (chỉ dán giá trị) để mã toàn số không bị đổi thành dạng 9.4E+21.
+
+**Kiểm tra bằng tài khoản khác** (một gmail có quyền sửa file):
+
+1. Mở file → không thấy menu "Kho Mỹ".
+2. Dán mã vào cột A tab Tra → kết quả tự hiện ở B→N (script chạy bằng quyền chủ file).
+3. Thử gõ vào ô cột B hoặc dòng 1 → bị chặn ("Bạn đang cố gắng chỉnh sửa một dải ô được bảo vệ").
+4. Xóa một mã ở cột A → B→N dòng đó tự xóa.
+5. Các tab khác vẫn sửa được như cũ.
+
+Lưu ý: người có quyền sửa file vẫn mở được Apps Script và sửa code (code chạy bằng quyền chủ file). Đã chấp nhận
+rủi ro này; nếu nghi lộ key thì đổi key như trên.
 
 ## Thêm / đổi / tắt nguồn
 

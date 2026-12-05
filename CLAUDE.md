@@ -72,3 +72,14 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
 - Hana: tab có SCAN, khối 4 cột. Jen: tab kho, khối 3 cột (tracking phụ = tracking đổi). NONAME: tab VN. Hàng về VN: thẻ đơn giản.
 - Bảng chưa đóng chuyến: `ket_qua` chuyến "Chưa xếp chuyến", bỏ "Tracking đổi của…", có cột Nguồn, tồn lâu nhất lên đầu.
 - API: `/api/tong-quan`, `/api/tong-quan/scan?nguon_id=&ngay=YYYY-MM-DD[&tai=1]`, `/api/tong-quan/chua-dong[?tai=1]`.
+
+## Bước 4 – API tra + tab "Tra" (`khomy/tra.py`, `apps_script/tra_tracking.gs`, chốt 05/12/2026)
+
+- `GET/POST /api/tra` (≤2000 mã), header `X-API-Key`, key ở `KHOMY_API_KEYS` (.env; staging và prod khác key). Không hỏi mật khẩu web.
+- Tra: `ket_qua` mọi file Jen (cả lưu trữ, ưu tiên `them_luc` mới) → tab H* của Hana ("Đã lên chuyến Hana H8 (30/11/26)",
+  cũng thay cho "Chưa xếp chuyến") → tab SCAN Hana ("Đang ở kho Hana") → `dong_da_xoa` (xóa khỏi tab H* vẫn = đã lên chuyến Hana).
+- `loai`: da_dong / tach / chua_xep / hana / khong_scan / khong_thay. Chỉ mục nhớ trong web, dựng lại khi `ket_qua_tong.luc`/raw Hana đổi.
+- Apps Script dán làm file MỚI trong dự án của Sheet "Theo dõi chuyến" (`1z5Sd3JWC5Pks5OnTyX_ZVvJPUvGlmKcGhvXPaLgvxts`), cạnh script bản 13:
+  mọi tên tiền tố `khomyTra_`, không onOpen/onEdit; bản 13 gọi `khomyTra_themMenu()` trong onOpen của nó.
+  Trigger installable `khomyTra_khiSua` do chủ file cài; URL + key ở User Properties chủ file; chỉ khóa tab "Tra" (chừa A2:A).
+  Hướng dẫn: README mục "API tra tracking".
