@@ -20,3 +20,11 @@ API_KEYS = [k.strip() for k in os.environ.get("KHOMY_API_KEYS", "").split(",") i
 # prod: file thật, tab "Chưa xếp chuyến"; staging: file riêng "Theo dõi chuyến (test)" (không ghi file thật).
 CHUA_XEP_SHEET = os.environ.get("KHOMY_CHUA_XEP_SHEET", "")
 CHUA_XEP_TAB = os.environ.get("KHOMY_CHUA_XEP_TAB", "")
+# Tự up web tracking (khomy.up_web). Để trống KHOMY_UPWEB_URL = không chạy.
+# staging: KHOMY_UPWEB_DRY_RUN=1 (tạo file + ghi tab Up web của Sheet test, không up). prod: 0 = up thật.
+UPWEB_URL = os.environ.get("KHOMY_UPWEB_URL", "").rstrip("/")
+UPWEB_DRY_RUN = os.environ.get("KHOMY_UPWEB_DRY_RUN", "1") != "0"
+UPWEB_TAI_KHOAN = os.environ.get("KHOMY_UPWEB_TAI_KHOAN", "/opt/khomy/secrets/upweb.json")   # {"user","pass"}
+UPWEB_THU_MUC = os.environ.get("KHOMY_UPWEB_THU_MUC", str(Path(__file__).resolve().parent.parent / "upweb"))
+UPWEB_TAB = os.environ.get("KHOMY_UPWEB_TAB", "Up web")          # tab trong file KHOMY_CHUA_XEP_SHEET
+UPWEB_NONAME = os.environ.get("KHOMY_UPWEB_NONAME", "0") == "1"  # NONAME chưa xét: mặc định tắt

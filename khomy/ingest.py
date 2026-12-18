@@ -88,6 +88,10 @@ def main(argv=None):
     kq = ghi_chua_xep.chay_an_toan(conn)    # tab "Chưa xếp chuyến" của Sheet Theo dõi chuyến (lỗi chỉ ghi nhật ký)
     if kq:
         db.them_ghi_chu(conn, rid, kq)
+    from . import up_web                    # tự up web tracking: mã mới so với web_upload (lỗi chỉ ghi nhật ký)
+    kq = up_web.chay_an_toan(conn)
+    if kq:
+        db.them_ghi_chu(conn, rid, kq)
     return 1 if loi else 0
 
 
