@@ -46,7 +46,7 @@ trong Scan Giao Tri.
 4. Đuôi 6-7 số: chỉ tự khớp khi duy nhất và ngày về VN sau ngày scan.
    Note "khớp đuôi, mã đủ: ...".
 5. Mã 6 số Trí scan phải nối với mã đủ trong Scan Giao Tri / SCAN DAILY,
-   ưu tiên khi cùng tracking phụ.
+   ưu tiên khi cùng tracking phụ. (Sửa 30/12: cả mã 7 số, vd 9886262, nếu duy nhất.)
 6. Dòng VN trống ngày hoặc ngày tương lai: vẫn khớp, Note "ngày VN lỗi".
 7. Lệch 1-2 ký tự: không tự khớp, chỉ Note "nghi trùng: ...".
 
@@ -65,7 +65,8 @@ trong Scan Giao Tri.
 - TBA336809528222: chỉ báo nghi trùng tba337009528222
 - 030972069234690340106807844275: Đã giao Trí 28/12 chiều – Trí chưa scan
 - 4209720678549205590333348434020708: Đã giao Trí 28/12 sáng – Trí chưa scan
-- C12215229886262: Đã giao Trí 17/12 sáng – Trí chưa scan
+- ~~C12215229886262: Đã giao Trí 17/12 sáng – Trí chưa scan~~ (ghi sai, sửa 30/12: Trí scan 9886262 là 7 số
+  cuối của mã này, duy nhất thì nối lại -> Trí đã scan / trạng thái sau đó; 886262 đã đóng V74, về VN V74)
 - Thùng 22/12 (dòng 1736 Scan Giao Tri): ghi 26, đếm 25, nghi sót
   9621091390007438759400386545706629
 

@@ -36,6 +36,16 @@ class TestNoiMa6So(unittest.TestCase):
         self.assertEqual(h.ma_ngan, "618445")
         self.assertIn("618445", h.khoa)
 
+    def test_ma_7_so(self):
+        # Trí scan 9886262 = 7 số cuối của C12215229886262 (duy nhất) -> nối lại
+        h = xj._Hang(0, "7939", 1, "17/12/2026 13:16:05", "9886262", "")
+        g = xj._Hang(1, "7939", 0, "15/12/2026 20:19:39", "C12215229886262", "")
+        khac = xj._Hang(2, "7939", 0, "15/12/2026 20:19:39", "C12215220000262", "")
+        self.assertEqual(xj.noi_ma_ngan([h], [g, khac]), 1)
+        self.assertEqual((h.tracking, h.ma_ngan), ("C12215229886262", "9886262"))
+        # sau khi nối, tab chuyến ghi 6 số "886262" vẫn khớp dòng này
+        self.assertEqual([c for _, c in xj._tao_bo_khop([h])("886262")], ["duoi"])
+
     def test_khong_duy_nhat_khong_noi(self):
         h = xj._Hang(0, "7939", 1, "21/12/2026 11:21:40", "318138", "")
         g1 = xj._Hang(1, "7939", 0, "19/12/2026", "1Z300F390300318138", "")
@@ -149,6 +159,15 @@ class TestNghiTrung(unittest.TestCase):
         self.assertEqual(cm.tim("4209720678549205590333348434020708")[0][0], "420972069205590333340434020708")
         self.assertEqual(cm.tim("9622080430005032557700546372392455"), [])    # lệch ở 4 số cuối: nhãn liền số
         self.assertEqual(cm.tim("1NSCX0507029170"), [])                         # chính nó
+
+    def test_ma_ngan_lech_1(self):
+        # 34411453 (đuôi 7: 4411453) ↔ "Không scan" 4111453: trước khớp đuôi 5 số, giờ chỉ nghi trùng
+        cm = nghi_trung.ChiMuc()
+        cm.them("4111453", "chuyến V60")
+        self.assertEqual(cm.tim("34411453"), [("4111453", "chuyến V60")])
+        self.assertEqual(cm.tim("34411459"), [])                                # lệch 2 ký tự
+        self.assertEqual(cm.tim("94111453"), [])                                # trùng hẳn đuôi 7: không phải lệch
+        self.assertEqual(cm.tim("34411400"), [])                                # lệch > 1
 
 
 class TestVetDuoi(unittest.TestCase):

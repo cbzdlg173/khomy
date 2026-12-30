@@ -6,6 +6,7 @@ Chênh lệch (không lọc theo ngày), nguồn = ket_qua (Jen + 7939, không t
 - dong_hang: mã đầy đủ đã có chuyến thật (không phải "Chưa xếp chuyến" / "Đã giao Jen"), chưa có web_upload
              loai=dong_hang (kể cả mã "Không scan"). NgayDongHang = ngày đóng sớm nhất, Chuyen = chuyến của lượt đó.
 - Mã: cột tracking (kiện tách -> mã gốc; tracking đổi là dòng riêng), dòng "Không scan" lấy track_dong, + cột tracking đổi.
+  Cột tracking chỉ là đuôi số (khớp đuôi / vét đuôi, vd 906222) mà dòng có chuyến -> up thêm track_dong (mã đủ, 30/12/2026).
   Bỏ: số thùng / mã gộp / đuôi (toàn số ≤ 8), kiện tách không có mã gốc (123456-3).
   "Cần xem" (không up, ghi tab 1 lần): ký tự ngoài chữ/số/-, không có chữ số, hoặc ngắn < 8 ký tự (X76284, HANNA-4…).
 - NONAME: chỉ xét khi KHOMY_UPWEB_NONAME=1 (tab TAB_NONAME, ve_kho).
@@ -73,6 +74,10 @@ def tinh_ma(conn, hom_nay=None):
                        WHERE n.kieu IN ('JEN', 'HANA') ORDER BY k.nguon_id, k.stt""")
         rows = cur.fetchall()
 
+    def la_duoi(raw):                                   # cột tracking chỉ là đuôi số (906222, 9886262…)
+        m = hien_thi(raw)
+        return m.isdigit() and len(m) <= 8
+
     def them(raw, ve, dong, chuyen):
         hien, khoa, ly_do = phan_loai(raw)
         if not hien:
@@ -94,6 +99,8 @@ def tinh_ma(conn, hom_nay=None):
         ve = min(cac_ve) if cac_ve else None
         dong = _ngay_dung(dong_ngay, han)
         them(tracking or track_dong, ve, dong, chuyen)
+        if tracking and la_duoi(tracking) and _chuyen_that(chuyen) and not la_duoi(track_dong):
+            them(track_dong, ve, dong, chuyen)          # khớp đuôi (vét đuôi…): up mã đủ ở tab chuyến (30/12/2026)
         for doi in re.split(r"[,;\n]+", tracking_doi or ""):
             them(doi, ve, dong, chuyen)
 

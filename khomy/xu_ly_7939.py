@@ -157,7 +157,7 @@ def doc_chuyen(tabs, tab_chuyen):
                     truoc = hien_thi(g(0))
                 continue
             phu = hien_thi(g(4)) if la_ma_7939(g(4)) else ""
-            if not la_ma_7939(ma) and phu:             # "<ghi chú> | <loại hàng> | | <mã>": mã ở Trackings phụ
+            if not la_ma_7939(ma) and re.fullmatch(r"[A-Za-z0-9]{8,}", phu):   # "<ghi chú> | <loại hàng> | | <mã>"
                 ma, phu = phu, ""
             if not la_ma_7939(ma) or la_ghi_chu_cat(ma):
                 continue

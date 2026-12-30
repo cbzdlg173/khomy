@@ -20,7 +20,8 @@ MA = [
     ("TBA336809528222", "Chưa xếp chuyến", "nghi trùng: TBA337009528222"),
     ("030972069234690340106807844275", "Chưa xếp chuyến", "Đã giao Trí 28/12 chiều – Trí chưa scan"),
     ("4209720678549205590333348434020708", "Chưa xếp chuyến", "Đã giao Trí 28/12 sáng – Trí chưa scan"),
-    ("C12215229886262", "Chưa xếp chuyến", "Đã giao Trí 17/12 sáng – Trí chưa scan"),
+    # sửa 30/12: Trí scan 9886262 (7 số cuối, duy nhất) -> nối lại; 886262 đã đóng V74 và có trong file VN
+    ("C12215229886262", "Đã về VN", "V74"),
 ]
 
 

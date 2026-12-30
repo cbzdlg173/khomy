@@ -36,7 +36,7 @@ NOTE_7939_JEN = "7939 chuyển sang"
 _re_v = re.compile(r"V\d+", re.I)
 _re_wm = re.compile(r"([A-Z]\d{5})(?:[^A-Z0-9]*E\d{2,4})?")
 _re_wm_dao = re.compile(r"E\d{2,4}([A-Z]\d{5})")
-_re_6so = re.compile(r"\d{6}")
+_re_6so = re.compile(r"\d{6,7}")          # mã Trí scan chỉ 6–7 số cuối (618445, 9886262)
 TRI_DA_SCAN = "Trí đã scan"
 KHONG_GHI_GIAO = "7939 không ghi giao"
 _re_manh = re.compile(r"([A-Z0-9]{4,10})-(\d{1,2})")
@@ -164,14 +164,16 @@ class _Hang:
 
 
 def noi_ma_ngan(hang, ds7939):
-    """Mã 6 số Trí scan (vd 618445) -> mã đủ trong file 7939 (SCAN DAILY / Scan Giao Tri) có đuôi đó (chốt 30/12/2026):
+    """Mã 6–7 số Trí scan (vd 618445, 9886262) -> mã đủ trong file 7939 (SCAN DAILY / Scan Giao Tri) có đuôi đó
+    (chốt 30/12/2026):
     ưu tiên mã cùng tracking phụ; không thì mã đủ phải duy nhất và 7939 scan không sau ngày Trí scan quá 1 ngày.
-    Hàng được nối: tracking = mã đủ, giữ khóa mã ngắn, ma_ngan = mã 6 số. Trả số mã đã nối."""
+    Hàng được nối: tracking = mã đủ, giữ khóa mã ngắn, ma_ngan = mã ngắn. Trả số mã đã nối."""
     duoi = {}
     for g in ds7939:
         k = chuan(g.tracking)
-        if len(k) > 6:
-            duoi.setdefault(k[-6:], {}).setdefault(k, g)
+        for n in (6, 7):
+            if len(k) > n:
+                duoi.setdefault(k[-n:], {}).setdefault(k, g)
     so = 0
     for h in hang:
         ung = duoi.get(chuan(h.tracking)) if _re_6so.fullmatch(chuan(h.tracking)) else None
@@ -348,7 +350,7 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None, noname_tat_ca=()):
                     doi = ""
                 hang.append(_Hang(len(hang), ten, so_dong, ngay, trk, doi))
 
-    # Mã 6 số Trí scan -> mã đủ trong file 7939 (chốt 30/12/2026)
+    # Mã 6–7 số Trí scan -> mã đủ trong file 7939 (chốt 30/12/2026)
     ds7939 = doc_hana(hana_tabs, 3 * 10 ** 7) if hana_tabs else []
     so_noi = noi_ma_ngan(hang, ds7939)
     khoa_7939 = set()
@@ -532,6 +534,6 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None, noname_tat_ca=()):
         "nhom_gop": len(gop), "manh_tach": len(manh),
         "manh_chua_xep": manh_chua_xep, "manh_khong_goc": manh_khong_goc[:50],
         "lap_nhan_goc": len(lap_nhan_goc), "lap_nhan_goc_ds": lap_nhan_goc[:50],
-        "noi_ma_6_so": so_noi,
+        "noi_ma_ngan": so_noi,
     }
     return ra, tk

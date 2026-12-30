@@ -108,12 +108,15 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
 - Ngày giao = mốc cột F Scan Giao Tri ("139 track drop ngay 28/12/26 AM"), áp ngược tới sau mốc trước; mốc đầu chỉ N dòng
   cuối ("không rõ ngày giao"), sau mốc cuối "chưa ghi ngày chở". Kiểm thùng cột D -> `thong_ke.kiem_thung`.
 - Tab chuyến 7939: ô Trackings là ghi chú mà Trackings phụ có mã -> lấy mã phụ (vd tab H9).
-- Mã 6 số Trí scan -> mã đủ trong file 7939 (ưu tiên cùng tracking phụ; Note "Trí scan 618445", Tra mã 6 số vẫn ra).
+- Mã 6–7 số Trí scan (618445, 9886262) -> mã đủ trong file 7939 (ưu tiên cùng tracking phụ; Note "Trí scan 618445", Tra mã 6 số vẫn ra).
 - wm: `xj.wm_goc` (hoa thường, ký tự lạ, dạng đảo E1090E43912); `chuan` bỏ ký tự lạ cuối. Vét đuôi tối thiểu 6 số, mã lặp
   ở 2 tab chuyến (V73/V73-3) tính 1, Note "khớp đuôi N số, mã đủ: …".
 - File VN (`ve_vn.tim_chi_tiet`): đúng mã -> wm -> đuôi 2 chiều ≥6 (duy nhất cả hai phía, mã VN lặp tính 1; 6–7 số cần
   ngày VN sau ngày scan; bỏ mã chỉ 420+ZIP); Tra dò thêm mã track đóng chuyến. Ngày trống/tương lai: "ngày VN lỗi".
   Chuyến "V73 - 7121 -3-2" -> "V73". Lệch 1–2 ký tự: chỉ Note "nghi trùng: …" (`khomy/nghi_trung.py`).
+  Mã ngắn 7–9 ký tự lệch đúng 1 ký tự với đuôi mã dài (4111453 ↔ 34411453) cũng chỉ "nghi trùng".
+- up_web: dòng có chuyến mà cột tracking chỉ là đuôi số (khớp đuôi / vét đuôi) -> up thêm track_dong (mã đủ).
+  up_web chỉ đọc ket_qua, không đọc file VN: đổi sang "Đã về VN" không làm up lại. Prod chưa bật up_web (30/12).
 
 ## Bước 3 – Tổng quan (`khomy/tong_quan.py`, chốt 05/12/2026)
 
