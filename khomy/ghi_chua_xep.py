@@ -8,6 +8,8 @@
 - Note: "tồn N ngày", note của bước 2 (Tách…); Kho "7939 → Jen": "7939 đã giao Jen 30/11 – Jen chưa scan", "tồn N ngày".
 - Cột C tô theo số ngày tồn: >30 đỏ nhạt, 8–30 cam nhạt.
 - G1 tổng, G2 giờ cập nhật (bảng tóm tắt theo ngày ở G4 bỏ 05/12/2026; G:I vẫn xóa sạch mỗi lần ghi).
+- Sửa 30/12/2026: Note bắt đầu bằng trạng thái hàng 7939 ("Còn ở 7939" / "Đã giao Trí 28/12 chiều – Trí chưa scan" /
+  "Trí đã scan"…), thêm "nghi trùng: …" (nghi_trung); G3:G5 = số tracking Còn ở 7939 / Trí chưa scan / Trí đã scan.
 - Khóa cả tab (chỉ chủ file + bot sửa), mô tả KHOA.
 Lỗi Sheets API không làm hỏng lần đọc dữ liệu: chay_an_toan trả dòng ghi chú cho nhật ký.
 """
@@ -18,9 +20,10 @@ import logging
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
 
-from . import config, tong_quan
+from . import config, nghi_trung, tong_quan
 from .sheets import _a1, _goi
-from .xu_ly_7939 import KHO_GIAO_JEN
+from .xu_ly_7939 import CON_O_7939, GIAO_JEN, KHO_GIAO_JEN, TRI_CHUA_SCAN
+from .xu_ly_jen import TRI_DA_SCAN, chuan
 
 log = logging.getLogger("khomy.ghi_chua_xep")
 VN = dt.timezone(dt.timedelta(hours=7))
@@ -37,25 +40,40 @@ def _bot():
     return build("sheets", "v4", credentials=creds, cache_discovery=False).spreadsheets(), email
 
 
-def _ngay_ngan(s):
-    return s.split(" ")[0][:5] if s else ""          # "30/11/2026 10:00" -> "30/11"
-
 
 def du_lieu(conn, hom_nay=None):
     """Các dòng (đã sắp) cho tab: dict a..e + ton (số ngày tồn) + ngay (date về kho) + jen (bool)."""
     rows = tong_quan.chua_dong(conn, hom_nay)[0]
+    nt = nghi_trung.chi_muc(conn)
     xa = dt.date(9999, 1, 1)
     rows.sort(key=lambda r: ((r["ve_kho_ngay"] or r["_tu"]) is None, r["ve_kho_ngay"] or r["_tu"] or xa))
     ra = []
     for r in rows:
         ton = [f"tồn {r['so_ngay_ton']} ngày"] if r["so_ngay_ton"] is not None else []
-        if r["kho"] == KHO_GIAO_JEN:            # đã giao Jen, Jen chưa scan: chỉ ghi giao + tồn (chốt 05/12/2026)
-            note = [f"7939 đã giao Jen {_ngay_ngan(r['giao'])} – Jen chưa scan" if r["giao"] else "7939 đã giao Jen – Jen chưa scan"] + ton
+        if r["kho"] == KHO_GIAO_JEN:            # đã giao Trí, Trí chưa scan: giao + tồn (chốt 05/12, 30/12/2026)
+            note = [r["note"] or f"{GIAO_JEN} – {TRI_CHUA_SCAN}"] + ton
+            loai = "tri_chua_scan"
+        elif r["note"].startswith((CON_O_7939, TRI_DA_SCAN)):
+            note = [r["note"]] + ton
+            loai = "con_o_7939" if r["note"].startswith(CON_O_7939) else "tri_da_scan"
         else:
             note = ton + ([r["note"]] if r["note"] else [])
+            loai = ""
+        nghi = nghi_trung.note(nt.tim(r["tracking"] or r["track_dong"], r["tracking_doi"]))
+        if nghi:
+            note.append(nghi)
         ra.append({"o": [r["tracking"] or r["track_dong"], ", ".join(note), r["ngay_ve_kho"], r["tracking_doi"], r["kho"]],
-                   "ton": r["so_ngay_ton"], "ngay": r["ve_kho_ngay"], "jen": r["kieu"] == "JEN"})
+                   "ton": r["so_ngay_ton"], "ngay": r["ve_kho_ngay"], "jen": r["kieu"] == "JEN", "loai": loai})
     return ra
+
+
+def dem_7939(ra):
+    """Số tracking (khác nhau) theo trạng thái hàng 7939 chưa đóng chuyến."""
+    ma = {"con_o_7939": set(), "tri_chua_scan": set(), "tri_da_scan": set()}
+    for r in ra:
+        if r["loai"]:
+            ma[r["loai"]].add(chuan(r["o"][0]))
+    return {k: len(v) for k, v in ma.items()}
 
 
 def ghi(conn, sid, tab, bay=None):
@@ -83,8 +101,12 @@ def ghi(conn, sid, tab, bay=None):
 
     _goi(svc.values().batchClear(spreadsheetId=sid, body={"ranges": [_a1(tab, "A2:E"), _a1(tab, "G1:I")]}))
     gia_tri = [{"range": _a1(tab, f"A2:E{len(ra) + 1}"), "values": [r["o"] for r in ra]}] if ra else []
-    gia_tri += [{"range": _a1(tab, "G1:G2"), "values": [[f"Tổng tồn: {len(ra)} tracking"],
-                                                        [f"Cập nhật lúc: {bay:%d/%m/%Y %H:%M}"]]}]
+    dem = dem_7939(ra)
+    gia_tri += [{"range": _a1(tab, "G1:G5"), "values": [[f"Tổng tồn: {len(ra)} tracking"],
+                                                        [f"Cập nhật lúc: {bay:%d/%m/%Y %H:%M}"],
+                                                        [f"Còn ở 7939: {dem['con_o_7939']}"],
+                                                        [f"Trí chưa scan: {dem['tri_chua_scan']}"],
+                                                        [f"Trí đã scan: {dem['tri_da_scan']}"]]}]
     _goi(svc.values().batchUpdate(spreadsheetId=sid, body={"valueInputOption": "RAW", "data": gia_tri}))
 
     vung = lambda r0, r1, c0, c1: {"sheetId": sid_tab, "startRowIndex": r0, "endRowIndex": r1,
@@ -103,7 +125,7 @@ def ghi(conn, sid, tab, bay=None):
         yc.append({"addProtectedRange": {"protectedRange": {
             "range": {"sheetId": sid_tab}, "description": KHOA, "warningOnly": False, "editors": {"users": [bot]}}}})
     _goi(svc.batchUpdate(spreadsheetId=sid, body={"requests": yc}))
-    return f"Ghi tab {tab}: {len(ra)} tracking"
+    return f"Ghi tab {tab}: {len(ra)} tracking, " + ", ".join(f"{k} {v}" for k, v in dem.items())
 
 
 def chay_an_toan(conn):

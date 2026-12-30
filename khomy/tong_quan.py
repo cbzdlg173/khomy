@@ -152,7 +152,8 @@ def chua_dong(conn, hom_nay=None):
                 kv_nhom[g] = ve_vn.kien_tach(nhom_tach.get(g, []), vn)
             v = kv_nhom[g].get(chuan(r["track_dong"]))
         else:
-            v = ve_vn.tim(vn, r["tracking"], r["tracking_doi"], "" if r["tracking"] else r["track_dong"])
+            v = ve_vn.tim(vn, r["tracking"], r["tracking_doi"], "" if r["tracking"] else r["track_dong"],
+                          ngay_scan=r["ve_kho_ngay"])
         if v:
             da.append(r | {"ngay_ve_vn": f"{v[0]:%d/%m/%Y}" if v[0] else "", "chuyen_vn": v[1]})
         else:

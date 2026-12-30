@@ -13,6 +13,10 @@ Nguồn tra, theo thứ tự:
      Note "NONAME 2026 – tab RETURN SENDER dòng 12" (số dòng thật trên sheet).
   6. Cuối cùng: mã tra (hoặc tracking / tracking đổi của các dòng tìm được) có trong file "Hàng về VN" (ve_vn, đúng mã,
      không đuôi) -> loai "ve_vn", trạng thái "Đã về VN" (ưu tiên cao nhất); loai cũ giữ ở "loai_kho".
+Sửa 30/12/2026 (docs/yeu-cau-7939-tri-va-khop-vn.md): hàng 7939 chưa đóng chuyến ghi trạng thái ở Note
+("Còn ở 7939 (scan …)" / "Đã giao Trí 28/12 chiều – Trí chưa scan" / "Trí đã scan"); file VN còn khớp wm và đuôi
+2 chiều (Note "khớp đuôi, mã đủ: …", ve_vn.tim_chi_tiet); mã chưa đóng / chưa về VN lệch 1–2 ký tự với mã đã về VN
+hoặc đã lên chuyến -> Note "nghi trùng: …" (nghi_trung), không tự khớp.
 Chỉ mục giữ trong bộ nhớ, dựng lại khi ket_qua_tong / dữ liệu thô 7939 / NONAME đổi.
 """
 import datetime as dt
@@ -21,7 +25,7 @@ import logging
 import re
 import time
 
-from . import ve_vn, xu_ly, xu_ly_7939 as x7, xu_ly_jen as xj
+from . import nghi_trung, ve_vn, xu_ly, xu_ly_7939 as x7, xu_ly_jen as xj
 
 log = logging.getLogger("khomy.tra")
 VN = dt.timezone(dt.timedelta(hours=7))
@@ -43,11 +47,15 @@ class _H:
         for x in (r["tracking"], r["track_dong"]):
             if xj.la_ma(x) or x7.la_ma_7939(x):
                 self.khoa |= xj.cac_khoa(x)
+        m = _re_tri_scan.search(r["note"] or "")
+        if m:                                   # Trí scan mã 6 số, bước 2 đã nối với mã đủ: tra mã 6 số vẫn ra
+            self.khoa |= xj.cac_khoa(m.group(1))
         self.khoa_doi = xj.cac_khoa(r["tracking_doi"]) if phu and not r["tracking"] else set()
         self.ngay_dt = None
 
 
 _bo = {"phien_ban": None}
+_re_tri_scan = re.compile(r"Trí scan (\S+)")
 
 
 def _phien_ban(cur):
@@ -275,24 +283,42 @@ def tra(conn, ds_ma, hom_nay=None):
                     r["ve_vn"] = kv
             tat_ca = (max((r["ve_vn"] for r in tach), key=lambda t: t[0] or dt.date.min)
                       if tach and all(r.get("ve_vn") for r in tach) else None)
+            cach, ma_ta = "", ""
             if tach:            # mã gốc / mã kiện: theo từng kiện (mã gốc trong file VN chỉ tính là 1 kiện)
-                v = (ve_vn.tim(vn, x["ma"]) if x.get("_kien") else None) or tat_ca
+                v = (ve_vn.tim(vn, x["ma"], duoi=False) if x.get("_kien") else None) or tat_ca
             else:
-                v = ve_vn.tim(vn, x["ma"], *[m for r in x["dong"] for m in (r["tracking"], r["tracking_doi"])])
+                cac = [m for r in x["dong"] for m in (r["tracking"], r["tracking_doi"])]
+                cac += [r["track_dong"] for r in x["dong"] if r["cach_khop"] != "gop" and r["track_dong"]]
+                v, cach, ma_ta = ve_vn.tim_chi_tiet(vn, x["ma"], *cac, ngay_scan=_ngay_scan(x))
             if v:
+                x["_cach_vn"] = ve_vn.note_cach(v, cach, ma_ta)
                 x["ve_vn"] = {"ngay": v[0], "chuyen": v[1], "ma": v[2]}
                 x["loai_kho"], x["loai"] = x["loai"], "ve_vn"
                 x["trang_thai"] = "Đã " + ve_vn.note(v) + (f"; kho: {x['trang_thai']}" if x["trang_thai"] else "")
+    nt = None
+    for x in nho.values():               # nghi trùng: mã chưa đóng / chưa về VN lệch 1–2 ký tự
+        if xj.chuan(x["ma"]) and x["loai"] in ("chua_xep", "hana", "khong_thay", "noname"):
+            nt = nt or nghi_trung.chi_muc(conn)
+            x["_nghi"] = nghi_trung.note(nt.tim(x["ma"], *[r["tracking"] for r in x["dong"]]))
     for x in nho.values():
         x["hien_thi"] = hien_thi(x, hom_nay)
         x.pop("_them", None)
         x.pop("_kien", None)
+        x.pop("_cach_vn", None)
+        x.pop("_nghi", None)
         for r in x["dong"]:                    # kiện tách đã về VN: trả API dạng dict như x["ve_vn"]
             r.pop("_nid", None)
             if isinstance(r.get("ve_vn"), tuple):
                 d, c, m, nhan = r["ve_vn"]
                 r["ve_vn"] = {"ngay": d, "chuyen": c, "ma": m, "nhan_goc": nhan}
     return {"cap_nhat_luc": bo["cap_nhat_luc"], "so_ma": len(kq), "ket_qua": kq}
+
+
+def _ngay_scan(x):
+    """Ngày scan sớm nhất (date) của các dòng tìm được – để xét khớp đuôi 6–7 số với file VN."""
+    ds = [r.get("ve_kho_ngay") or (xj.doc_ngay(r["ngay_ve_kho"]) or None) for r in x["dong"]]
+    ds = [d.date() if isinstance(d, dt.datetime) else d for d in ds if d]
+    return min(ds) if ds else None
 
 
 def _len_chuyen_7939(x, ds):
@@ -317,24 +343,28 @@ def _o_kho_7939(x, ds):
     xa = dt.datetime(9999, 1, 1)
     r = min(ds, key=lambda r: xj.doc_ngay(r["ngay_ve_kho"]) or xa)
     g = next((g for g in ds if g["kho"] == x7.KHO_GIAO_JEN and g["ngay_dong"]), None)
-    if g:          # đã quét Scan Giao Tri (giao Jen) mà Jen chưa scan: hàng không còn ở 7939 (chốt 05/12/2026)
-        giao = _ngay_ngan(g["ngay_dong"])
-        x["trang_thai"] = f"7939 đã giao Jen {giao} – Jen chưa scan, chưa đóng chuyến"
-        x["loai"], x["nguon"] = "hana", "Kho 7939 (SCAN)"
+    j = next((j for j in ds if j["note"].startswith(xj.TRI_DA_SCAN)), None)
+    x["loai"], x["nguon"] = "hana", "Kho 7939 (SCAN)"
+    if g:          # đã quét Scan Giao Tri (giao Trí) mà Trí chưa scan: hàng không còn ở 7939 (chốt 05/12, 30/12/2026)
+        x["trang_thai"] = f"{g['chuyen']} – {x7.TRI_CHUA_SCAN}, chưa đóng chuyến"
         x["dong"] = [{c: "" for c in COT} | {
-            "tracking": r["tracking"], "note": f"7939 đã giao Jen {giao} – Jen chưa scan",
+            "tracking": r["tracking"], "note": g["note"].replace("; ", "\n"),
             "ngay_ve_kho": r["ngay_ve_kho"], "tracking_doi": r["tracking_doi"], "kho": g["kho"], "chuyen": xj.CHUA_XEP,
             "mau": "hana", "nguon": "Kho 7939 (SCAN)", "ve_kho_ngay": g["dong_ngay"]}]   # tồn tính từ ngày giao
         return
-    giao = ""
-    dang = f"Đang ở kho 7939 (scan {_ngay_ngan(r['ngay_ve_kho'])})" + (f", đã chuyển sang Jen {giao}" if giao else "")
-    x["trang_thai"] = dang + ", chưa đóng chuyến"
-    x["loai"], x["nguon"] = "hana", "Kho 7939 (SCAN)"
-    x["_them"] = [dang]
+    if j:          # Trí đã scan (dòng Trí không khớp được mã): ghi theo dòng 7939
+        x["trang_thai"] = f"{xj.TRI_DA_SCAN}, chưa đóng chuyến"
+        note = j["note"].replace("; ", "\n")
+    else:
+        note = f"{x7.CON_O_7939} (scan {_ngay_ngan(r['ngay_ve_kho'])})"
+        x["trang_thai"] = note + ", chưa đóng chuyến"
+        if any(x7.KHONG_SCAN_NHAN in d["note"] for d in ds):
+            note += "\n" + x7.KHONG_SCAN_NHAN
+    d = xj.doc_ngay(r["ngay_ve_kho"])
     x["dong"] = [{c: "" for c in COT} | {
-        "tracking": r["tracking"], "note": xj.NOTE_7939_JEN + (f" {giao}" if giao else ""),
+        "tracking": r["tracking"], "note": note,
         "ngay_ve_kho": r["ngay_ve_kho"], "tracking_doi": r["tracking_doi"], "kho": r["kho"], "chuyen": xj.CHUA_XEP,
-        "mau": "hana", "nguon": "Kho 7939 (SCAN)"}]
+        "mau": "hana", "nguon": "Kho 7939 (SCAN)", "ve_kho_ngay": d.date() if d else None}]
 
 
 def _la_dong_chuyen_hana(bo, tab, o):
@@ -423,7 +453,9 @@ def hien_thi(x, hom_nay):
     kien = x.get("_kien") or []
     note = []
     if x.get("ve_vn"):
-        note.append(ve_vn.note((x["ve_vn"]["ngay"], x["ve_vn"]["chuyen"])))
+        note.append(ve_vn.note((x["ve_vn"]["ngay"], x["ve_vn"]["chuyen"], x["ve_vn"].get("ma", ""))))
+        if x.get("_cach_vn"):
+            note.append(x["_cach_vn"])          # khớp wm / đuôi với file VN
         if _fedex_day_du(x["ve_vn"].get("ma", ""), ma):
             note.append(x["ve_vn"]["ma"])          # tra 12 số FedEx, file VN ghi mã vạch 34 số
         if tt in ("chua_xep", "khong_thay", "noname") or (kien and any(r["chuyen"] == xj.CHUA_XEP for r in rows)):
@@ -473,10 +505,15 @@ def hien_thi(x, hom_nay):
         if r["note"] == xj.KHONG_SCAN:
             note.append("Không scan")
         elif r["note"] and r["note"] != xj.NOTE_7939_JEN and not r["note"].startswith(_NOTE_DA_XU_LY):
-            note.append(r["note"])               # vd "7939 chuyển sang 03/12"
+            n = r["note"]
+            if x.get("ve_vn") and n.startswith(x7.CON_O_7939):     # đã về VN: không ghi "Còn ở 7939"
+                n = n.replace(f"{x7.CON_O_7939} (scan ", "7939 scan ", 1).replace(")", "", 1)
+            note.append(n)                       # vd "7939 chuyển sang 03/12"
         if r["chuyen"] == xj.CHUA_XEP and r.get("ve_kho_ngay") and not r.get("ve_vn") and not x.get("ve_vn"):
             note.append(f"tồn {(hom_nay - r['ve_kho_ngay']).days} ngày")
     note += x.get("_them", [])
+    if x.get("_nghi") and tt != "ve_vn":
+        note.append(x["_nghi"])
     note += [f"cũng có ở {n}" for n in x["cung_co_o"]]
 
     bang = []

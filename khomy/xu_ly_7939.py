@@ -18,24 +18,40 @@ Quy ước (chốt với người dùng 05/12/2026):
   * Jen đã có mã nhưng chưa xếp: Chuyến "Đã giao Jen", Note "Jen đã scan, chưa xếp" (bảng chưa đóng lấy dòng Jen);
   * còn lại "Chưa xếp chuyến".
 - Dòng tab chuyến 7939 không thấy lượt scan nào -> "Không scan".
+
+Sửa 30/12/2026 (docs/yeu-cau-7939-tri-va-khop-vn.md): Trí = Jen, hiển thị "Trí" (Kho "7939 → Trí").
+- Trạng thái hàng 7939 chưa đóng chuyến (Note): "Còn ở 7939" / "Đã giao Trí 28/12 chiều – Trí chưa scan" /
+  "Trí đã scan" (+ "7939 không ghi giao" nếu Scan Giao Tri không có). Mã chỉ có ở Scan Giao Tri: "7939 không scan nhận".
+- Ngày giao = mốc ở cột F của Scan Giao Tri ("139 track drop ngay 28/12/26 AM", nằm ở mã cuối chuyến chở), áp dụng
+  ngược lên tới sau mốc trước; mốc đầu chỉ áp dụng N dòng cuối (N = số ghi), dòng cũ hơn "không rõ ngày giao";
+  dòng sau mốc cuối "chưa ghi ngày chở". Giờ ở Scan Giao Tri là giờ NHẬN chép từ SCAN DAILY, không dùng.
+- Kiểm thùng: cột D (dòng cuối thùng) = số tracking của thùng; đếm khác -> thống kê kiem_thung (dòng, giờ, số ghi,
+  số đếm, mã SCAN DAILY sát giờ đó không có trong Scan Giao Tri).
+- Tab chuyến: ô Trackings là ghi chú (tên khách) mà Trackings phụ có mã -> lấy mã ở Trackings phụ.
 """
 import datetime as dt
 import re
 
-from .xu_ly_jen import (CHUA_XEP, KHONG_SCAN, _Hang, _tao_bo_khop, cac_khoa, chuan, doc_ngay, gan_noname,
-                        hien_thi, la_ghi_chu_cat, la_ma)
+from .xu_ly_jen import (CHUA_XEP, KHONG_GHI_GIAO, KHONG_SCAN, TRI_DA_SCAN, _Hang, _tao_bo_khop, cac_khoa, chuan,
+                        doc_ngay, gan_noname, hien_thi, la_ghi_chu_cat, la_ma)
 
 KHO = "7939"
 TAB_BO = {"REPACK", "NONAME", "DANH SÁCH FILE"}
-GIAO_JEN = "Đã giao Jen"
-KHO_GIAO_JEN = "7939 → Jen"
-NOTE_CHUYEN_JEN = "chuyến Jen"
+GIAO_JEN = "Đã giao Trí"
+KHO_GIAO_JEN = "7939 → Trí"
+NOTE_CHUYEN_JEN = "chuyến Trí"
+CON_O_7939 = "Còn ở 7939"
+TRI_CHUA_SCAN = "Trí chưa scan"
+KHONG_SCAN_NHAN = "7939 không scan nhận"
+KHONG_RO_GIAO = "không rõ ngày giao"
+CHUA_GHI_CHO = "chưa ghi ngày chở"
 
 _re_thung = re.compile(r"TH[UÙ]NG\s*(\d+)", re.I)
 _re_spg = re.compile(r"sp[A-Za-z0-9]{9,}")
 _re_chu = re.compile(r"[^\W\d_]{3,}")              # một từ ≥ 3 chữ cái (cả tiếng Việt)
 _re_gio = re.compile(r"\d{1,2}:\d{2}(:\d{2})?")
 _re_dang_ngay = re.compile(r"\d{1,2}/\d{1,2}/\d+")
+_re_drop = re.compile(r"(\d+)\s*track\w*\s*drop\s*ng\w*\s*(\d{1,2})/(\d{1,2})/(\d{2,4})\s*(AM|PM)?", re.I)
 
 
 def la_ma_7939(raw):
@@ -92,11 +108,6 @@ def _ngay_o(s, truoc):
     return truoc, bool(truoc)
 
 
-def _ngan(s):
-    """"30/11/2026 21:27:37" -> "30/11"."""
-    d = doc_ngay(s)
-    return d.strftime("%d/%m") if d else ""
-
 
 # ---------------- đọc tab ----------------
 def doc_scan(tabs, tab_scan):
@@ -145,19 +156,95 @@ def doc_chuyen(tabs, tab_chuyen):
                 if doc_ngay(g(0)):
                     truoc = hien_thi(g(0))
                 continue
+            phu = hien_thi(g(4)) if la_ma_7939(g(4)) else ""
+            if not la_ma_7939(ma) and phu:             # "<ghi chú> | <loại hàng> | | <mã>": mã ở Trackings phụ
+                ma, phu = phu, ""
             if not la_ma_7939(ma) or la_ghi_chu_cat(ma):
                 continue
             ngay, gio_tren = _ngay_o(g(0), truoc)
             if doc_ngay(ngay):
                 truoc = ngay
-            phu = hien_thi(g(4)) if la_ma_7939(g(4)) else ""
             ra.append({"chuyen": ten, "ngay_dong": ngay, "gio_tren": gio_tren, "track_dong": ma, "phu": phu,
                        "thung": thung})
     return ra
 
 
+def _nhan_drop(m):
+    """Mốc "139 track drop ngay 28/12/26 AM" -> ("28/12 sáng", date)."""
+    d, mo, y = int(m[2]), int(m[3]), int(m[4])
+    y += 2000 if y < 100 else 0
+    buoi = {"AM": " sáng", "PM": " chiều"}.get((m[5] or "").upper(), "")
+    try:
+        ngay = dt.date(y, mo, d)
+    except ValueError:
+        ngay = None
+    return f"{d:02d}/{mo:02d}{buoi}", ngay
+
+
+def doc_giao_tri(rows, so_dong=None):
+    """Tab Scan Giao Tri (dòng 0 = tiêu đề): A giờ nhận | B tracking | C phụ | D số tracking của thùng (dòng cuối thùng)
+    | E người / ghi chú | F mốc chở "N track drop ngay dd/mm/yy AM|PM" (ở mã cuối chuyến chở).
+    so_dong: số dòng thật trên sheet theo chỉ số của rows (None -> chỉ số + 1).
+    Trả (ngay_giao {khóa: (nhãn, date|None)}, moc [{dong, nhan, ghi, dem}], thung [{dong, gio, ghi, dem, gio_ma}])."""
+    g = lambda o, j: hien_thi(o[j]) if j < len(o) else ""
+    nhan, moc, thung = {}, [], []
+    doan, trong_thung, dau_tien = [], [], True
+
+    def gan(ds, v):
+        for o in ds:
+            for k in cac_khoa(g(o, 1)) | cac_khoa(g(o, 2)):
+                nhan.setdefault(k, v)
+
+    for i, o in enumerate(rows[1:], 1):
+        sd = so_dong[i] if so_dong and i < len(so_dong) else i + 1
+        if g(o, 1) or la_ma_7939(g(o, 2)):          # mọi dòng có ô tracking (cả "Sp # sxkp" không có số)
+            doan.append(o)
+            trong_thung.append(o)
+        m = _re_drop.search(" ".join(g(o, j) for j in range(4, len(o))))
+        if m:
+            nh, ngay = _nhan_drop(m)
+            n = int(m[1])
+            ap = doan[-n:] if dau_tien else doan
+            gan(ap, (nh, ngay))
+            gan(doan[:len(doan) - len(ap)], (KHONG_RO_GIAO, None))
+            moc.append({"dong": sd, "nhan": nh, "ghi": n, "dem": len(doan)})
+            doan, dau_tien = [], False
+        so = g(o, 3)
+        if so.isdigit():
+            thung.append({"dong": sd, "gio": g(o, 0), "ghi": int(so), "dem": len(trong_thung),
+                          "gio_ma": [doc_ngay(g(x, 0)) for x in trong_thung]})
+            trong_thung = []
+    gan(doan, (CHUA_GHI_CHO, None))
+    return nhan, moc, thung
+
+
+def _kiem_thung(thung, luot, khoa_giao):
+    """Thùng đếm khác số ghi ở cột D -> {dong, gio, ghi, dem, nghi_sot}: nghi_sot = mã SCAN DAILY có giờ nhận trong
+    khoảng giờ của thùng (±2 phút) mà không có trong Scan Giao Tri."""
+    ra = []
+    for t in thung:
+        if t["dem"] == t["ghi"]:
+            continue
+        gio = [d for d in t["gio_ma"] if d]
+        sot = []
+        if gio:
+            tu, den = min(gio) - dt.timedelta(minutes=2), max(gio) + dt.timedelta(minutes=2)
+            for ten, ngay, trk, phu, _ in luot:
+                d = doc_ngay(ngay)
+                if ("GIAO" not in ten.upper() and d and tu <= d <= den
+                        and not (cac_khoa(trk) | cac_khoa(phu)) & khoa_giao and hien_thi(trk) not in sot):
+                    sot.append(hien_thi(trk))
+        ra.append({"dong": t["dong"], "gio": t["gio"], "ghi": t["ghi"], "dem": t["dem"], "nghi_sot": sot[:10]})
+    return ra
+
+
+def _chu_giao(nh):
+    """"28/12 chiều" -> "28/12 chiều"; "không rõ ngày giao" -> "(không rõ ngày giao)"."""
+    return nh if nh[:1].isdigit() else f"({nh})"
+
+
 # ---------------- xử lý chính ----------------
-def xu_ly(tabs, noname_rows=(), jen_rows=()):
+def xu_ly(tabs, noname_rows=(), jen_rows=(), so_dong=None):
     """tabs: {tên tab: [mảng ô]} file 7939. jen_rows: các dòng ket_qua của file Jen (dict có tracking, tracking_doi,
     track_dong, chuyen, ngay_dong, thung, repack1). Trả (dòng kết quả, thống kê)."""
     tab_scan, tab_chuyen, tab_bo, tab_la = phan_loai_tab(tabs)
@@ -174,6 +261,15 @@ def xu_ly(tabs, noname_rows=(), jen_rows=()):
     for ten, ngay, trk, phu, _ in luot:
         if "GIAO" not in ten.upper():
             khoa_daily |= cac_khoa(trk) | cac_khoa(phu)
+    giao_dau = min((doc_ngay(ngay) for ten, ngay, *_ in luot if "GIAO" in ten.upper() and doc_ngay(ngay)), default=None)
+    ngay_giao, moc_giao, kiem_thung = {}, [], []
+    for ten in tab_scan:
+        if "GIAO" in ten.upper():
+            ng, mc, th = doc_giao_tri(tabs[ten], (so_dong or {}).get(ten))
+            for k, v in ng.items():
+                ngay_giao.setdefault(k, v)
+            moc_giao += mc
+            kiem_thung += _kiem_thung(th, luot, set(giao))
 
     hang, ngay_tren = [], set()
     for ten, ngay, trk, phu, lay_tren in luot:
@@ -208,6 +304,15 @@ def xu_ly(tabs, noname_rows=(), jen_rows=()):
 
     # Chuyến Jen / mã Jen đã có
     jen_ch, jen_co = {}, set()
+    jen_hang = []                               # dòng Jen dạng hàng cho _tao_bo_khop (khớp như Tra: 10 số cuối, wm…)
+    for r in jen_rows:
+        if r["note"] == KHONG_SCAN or str(r["note"]).startswith("Tracking đổi của "):
+            continue
+        jh = _Hang(len(jen_hang), "", 0, "", r["tracking"] or r["track_dong"], r["tracking_doi"])
+        jh.khoa |= cac_khoa(r["track_dong"]) if la_ma(r["track_dong"]) else set()
+        jh.ghi_chu = r
+        jen_hang.append(jh)
+    khop_jen = _tao_bo_khop(jen_hang)
     for r in jen_rows:
         ks = set()
         for x in (r["tracking"], r["tracking_doi"], r["track_dong"]):
@@ -231,32 +336,46 @@ def xu_ly(tabs, noname_rows=(), jen_rows=()):
         khoa = h.khoa | h.khoa_doi
         ds = sorted(h.chuyen, key=lambda x: doc_ngay(x[0]["ngay_dong"]) or xa)
         loai = "len_7939" if ds else ""
+        co_jen = bool(khoa & jen_co)
         if not ds:
             ej = next((jen_ch[k] for k in khoa if k in jen_ch), None)
+            if not ej and not co_jen:           # không trùng đúng mã: khớp như Tra (đuôi 10 số, wm…)
+                kj = [jh.ghi_chu for jh, _ in khop_jen(h.tracking)] or (
+                    [jh.ghi_chu for jh, _ in khop_jen(h.doi)] if h.doi else [])
+                co_jen = bool(kj)
+                ej = [{"chuyen": r["chuyen"], "ngay_dong": r["ngay_dong"], "gio_tren": False,
+                       "track_dong": r["track_dong"], "thung": r["thung"], "repack1": r["repack1"], "jen": True}
+                      for r in kj if r["chuyen"] != CHUA_XEP] or None
             if ej:
                 ds, loai = [(e, "khop", None) for e in ej], "len_jen"
         if not ds:
             ds = [(None, "", None)]
-            if h.ghi_chu or khoa & jen_co:
-                loai = "jen_chua_xep" if khoa & jen_co else "giao_jen"
+            if h.ghi_chu or co_jen:
+                loai = "jen_chua_xep" if co_jen else "giao_jen"
         if loai:
             tk[loai] += 1
+        nh_giao, ngay_giao_h = next((ngay_giao[k] for k in khoa if k in ngay_giao), (KHONG_RO_GIAO, None))
+        cg = _chu_giao(nh_giao)
         for e, cach, _ in ds:
             note, mau, kho, chuyen, ngay_dong = [], [], h.kho, CHUA_XEP, ""
             if cach in ("wm",):
                 note.append("wm")
-            if h.ghi_chu and loai != "giao_jen":
-                note.append(f"Giao Tri {_ngan(h.ghi_chu)}")
+            if h.ghi_chu and loai != "giao_jen" and e is not None:
+                note.append(f"giao Trí {cg}")
             if e is None:
                 if loai == "giao_jen":
-                    chuyen, kho, ngay_dong = f"{GIAO_JEN} {_ngan(h.ghi_chu)}", KHO_GIAO_JEN, h.ghi_chu
-                    note.append(f"Jen chưa scan, giao {_ngan(h.ghi_chu)}")
+                    chuyen, kho = f"{GIAO_JEN} {cg}", KHO_GIAO_JEN
+                    ngay_dong = f"{ngay_giao_h:%d/%m/%Y}" if ngay_giao_h else h.ghi_chu   # tồn tính từ ngày giao
+                    note.append(f"{chuyen} – {TRI_CHUA_SCAN}")
                     mau.append("giao_jen")
                 elif loai == "jen_chua_xep":
-                    chuyen = GIAO_JEN + (f" {_ngan(h.ghi_chu)}" if h.ghi_chu else "")
-                    note.append("Jen đã scan, chưa xếp")
+                    chuyen = GIAO_JEN + (f" {cg}" if h.ghi_chu else "")
+                    note.append(TRI_DA_SCAN)
+                    if not h.ghi_chu and giao_dau and h.ngay_dt and h.ngay_dt >= giao_dau:
+                        note.append(KHONG_GHI_GIAO)
                     mau.append("giao_jen")
                 else:
+                    note.append(CON_O_7939)
                     mau.append("chua_xep")
             else:
                 chuyen, ngay_dong = e["chuyen"], e["ngay_dong"]
@@ -266,6 +385,8 @@ def xu_ly(tabs, noname_rows=(), jen_rows=()):
                     mau.append("xanh")
                 if e["gio_tren"]:
                     mau.append("gio_tren")
+            if "GIAO" in h.kho.upper():
+                note.append(KHONG_SCAN_NHAN)            # có ở Scan Giao Tri mà không có SCAN DAILY
             if h.id in ngay_tren:
                 mau.append("ngay_tren")
             dong = {
@@ -288,6 +409,7 @@ def xu_ly(tabs, noname_rows=(), jen_rows=()):
         "tab_kho": tab_scan, "tab_repack": [], "tab_chuyen": tab_chuyen, "tab_bo": tab_bo, "tab_la": tab_la,
         "luot_scan": len(luot), "hang_kho": len(hang), "dong_ra": len(ra),
         "chua_xep": sum(1 for r in ra if r["chuyen"] == CHUA_XEP),
-        "khong_scan": len(khong_scan), "ngay_tren": len(ngay_tren), "phu_chuyen_bo": phu_bo[:20], "hana": 0, "nhom_gop": 0, "manh_tach": 0,
+        "khong_scan": len(khong_scan), "ngay_tren": len(ngay_tren),
+        "moc_giao": moc_giao, "kiem_thung": kiem_thung, "phu_chuyen_bo": phu_bo[:20], "hana": 0, "nhom_gop": 0, "manh_tach": 0,
     })
     return ra, tk

@@ -25,6 +25,16 @@ def _tabs(conn, nguon_id):
     return tabs
 
 
+def _so_dong(conn, nguon_id):
+    """{tab: [số dòng thật trên sheet]} cùng thứ tự với _tabs (để báo dòng, vd kiểm thùng Scan Giao Tri)."""
+    ra = {}
+    with conn.cursor() as cur:
+        cur.execute("SELECT tab, dong FROM raw_dong WHERE nguon_id = %s ORDER BY tab, dong", (nguon_id,))
+        for tab, dong in cur.fetchall():
+            ra.setdefault(tab, []).append(dong)
+    return ra
+
+
 # Tab noname được đọc (tra + tìm tracking gốc kiện tách). Đã kiểm bố cục 05/12/2026: A ngày giờ, B mã, C mã phụ;
 # HOLD có dòng chỉ có mã ở C. Tab mới thêm vào file noname KHÔNG tự được đọc: kiểm bố cục rồi thêm tên vào đây.
 TAB_NONAME = ["VN", "MY", "AMAZON CASE", "RETURN SENDER", "HOLD"]
@@ -81,7 +91,7 @@ def _ghi(conn, nid, ten, ra, tk, t0):
 
 def _jen_rows(conn):
     with conn.cursor() as cur:
-        cur.execute("""SELECT k.tracking, k.tracking_doi, k.track_dong, k.chuyen, k.ngay_dong, k.thung, k.repack1
+        cur.execute("""SELECT k.tracking, k.tracking_doi, k.track_dong, k.chuyen, k.ngay_dong, k.thung, k.repack1, k.note
                        FROM ket_qua k JOIN nguon n ON n.id = k.nguon_id WHERE n.kieu = 'JEN'""")
         cols = [c.name for c in cur.description]
         return [dict(zip(cols, r)) for r in cur.fetchall()]
@@ -103,8 +113,8 @@ def chay(conn):
             else:
                 if jen is None:
                     jen = _jen_rows(conn)
-                ra, tk = xu_ly_7939.xu_ly(_tabs(conn, nid), nn, jen)
-            v = vet_duoi.vet(ra)                # khớp đuôi vét: Không scan ↔ Chưa xếp, đuôi 10→5 duy nhất
+                ra, tk = xu_ly_7939.xu_ly(_tabs(conn, nid), nn, jen, _so_dong(conn, nid))
+            v = vet_duoi.vet(ra)                # khớp đuôi vét: Không scan ↔ Chưa xếp, đuôi 10→6 duy nhất
             tk.update(vet_duoi=v["theo_n"], vet_duoi_cap=v["cap"][:300], dong_ra=len(ra),
                       chua_xep=sum(1 for r in ra if r["chuyen"] == xu_ly_jen.CHUA_XEP),
                       khong_scan=sum(1 for r in ra if r["note"] == xu_ly_jen.KHONG_SCAN))

@@ -34,8 +34,11 @@ KHO_7939_JEN = "7939 · Giao Tri"      # hàng file 7939 (kho Hana) lên chuyế
 NOTE_7939_JEN = "7939 chuyển sang"
 
 _re_v = re.compile(r"V\d+", re.I)
-_re_wm_day_du = re.compile(r"([A-Z]\d{5})E\d{2,4}")
-_re_wm_ngan = re.compile(r"[A-Z]\d{5}")
+_re_wm = re.compile(r"([A-Z]\d{5})(?:[^A-Z0-9]*E\d{2,4})?")
+_re_wm_dao = re.compile(r"E\d{2,4}([A-Z]\d{5})")
+_re_6so = re.compile(r"\d{6}")
+TRI_DA_SCAN = "Trí đã scan"
+KHONG_GHI_GIAO = "7939 không ghi giao"
 _re_manh = re.compile(r"([A-Z0-9]{4,10})-(\d{1,2})")
 _re_ma_gop = re.compile(r"\d{3,6}")         # mã 3–6 số có loại hàng: mở kiện gộp (luật cũ)
 _re_kien_gop = re.compile(r"\d{4,5}")       # mã kiện gộp thật (9001, 10038, 12002…): luôn mở kiện gộp, kể cả quên loại hàng
@@ -77,7 +80,15 @@ def chuan(s):
     s = (s or "").replace("\x1d", "")
     s = re.sub(r"\((?=[^)]*[^\d)])[^)]*\)", "", s)          # (ghi chú) có chữ -> bỏ
     s = re.sub(r"[\s()]", "", s).upper()
-    return s
+    return re.sub(r"[^0-9A-Z]+$", "", s)                     # ký tự lạ ở cuối ("s03698E3501`") -> bỏ (30/12/2026)
+
+
+def wm_goc(raw):
+    """Mã Walmart gốc "X12345" (không phân biệt hoa thường) của: X12345, X12345E678, X12345\\E678 (ký tự lạ giữa),
+    dạng đảo E1090E43912 (-> E43912). Không phải mã wm -> "" (chốt 30/12/2026)."""
+    k = chuan(raw)
+    m = _re_wm.fullmatch(k) or _re_wm_dao.fullmatch(k)
+    return m.group(1) if m else ""
 
 
 def la_fedex34(k):
@@ -138,7 +149,7 @@ def phan_loai_tab(tabs):
 # ---------------- xử lý chính ----------------
 class _Hang:
     __slots__ = ("id", "kho", "dong", "ngay", "ngay_dt", "tracking", "doi", "khoa", "khoa_doi",
-                 "repack", "chuyen", "noname", "ghi_chu")
+                 "repack", "chuyen", "noname", "ghi_chu", "ma_ngan")
 
     def __init__(self, i, kho, dong, ngay, tracking, doi):
         self.id, self.kho, self.dong = i, kho, dong
@@ -149,6 +160,50 @@ class _Hang:
         self.chuyen = []          # [(entry, cach, manh)]
         self.noname = ""
         self.ghi_chu = ""
+        self.ma_ngan = ""         # Trí scan mã 6 số, đã nối với mã đủ trong file 7939
+
+
+def noi_ma_ngan(hang, ds7939):
+    """Mã 6 số Trí scan (vd 618445) -> mã đủ trong file 7939 (SCAN DAILY / Scan Giao Tri) có đuôi đó (chốt 30/12/2026):
+    ưu tiên mã cùng tracking phụ; không thì mã đủ phải duy nhất và 7939 scan không sau ngày Trí scan quá 1 ngày.
+    Hàng được nối: tracking = mã đủ, giữ khóa mã ngắn, ma_ngan = mã 6 số. Trả số mã đã nối."""
+    duoi = {}
+    for g in ds7939:
+        k = chuan(g.tracking)
+        if len(k) > 6:
+            duoi.setdefault(k[-6:], {}).setdefault(k, g)
+    so = 0
+    for h in hang:
+        ung = duoi.get(chuan(h.tracking)) if _re_6so.fullmatch(chuan(h.tracking)) else None
+        if not ung:
+            continue
+        cung_phu = [g for g in ung.values() if h.khoa_doi & (g.khoa | g.khoa_doi)]
+        if len(cung_phu) == 1:
+            g = cung_phu[0]
+        elif len(ung) == 1:
+            g = next(iter(ung.values()))
+            if g.ngay_dt and h.ngay_dt and g.ngay_dt.date() > h.ngay_dt.date() + dt.timedelta(days=1):
+                continue
+        else:
+            continue
+        h.ma_ngan, h.tracking, h.khoa = h.tracking, g.tracking, h.khoa | g.khoa
+        so += 1
+    return so
+
+
+def khoa_giao_tri(hana_tabs):
+    """(khóa mã có ở tab Scan Giao Tri, ngày scan sớm nhất của tab đó) của file 7939."""
+    ks, dau = set(), None
+    for ten, rows in (hana_tabs or {}).items():
+        if "SCAN" in ten.upper() and "GIAO" in ten.upper():
+            for o in rows[1:]:
+                for c in o[1:3]:
+                    if la_ma(c):
+                        ks |= cac_khoa(c)
+                d = doc_ngay(o[0]) if o else None
+                if d and (dau is None or d < dau):
+                    dau = d
+    return ks, dau
 
 
 def _tao_bo_khop(hang):
@@ -165,8 +220,8 @@ def _tao_bo_khop(hang):
                 for n in range(5, 11):
                     if len(k) >= n:
                         duoi[n].setdefault(k[-n:], set()).add(h.id)
-                if _re_wm_day_du.fullmatch(k) or _re_wm_ngan.fullmatch(k):
-                    wm6.setdefault(k[:6], set()).add(h.id)
+                if wm_goc(k):
+                    wm6.setdefault(wm_goc(k), set()).add(h.id)
 
     def khop(raw, moc=None):
         ks = cac_khoa(raw)
@@ -179,8 +234,8 @@ def _tao_bo_khop(hang):
         if kq:
             return list(kq.values())
         k = chuan(raw)
-        if (_re_wm_day_du.fullmatch(k) or _re_wm_ngan.fullmatch(k)) and k[:6] in wm6:
-            return [(theo_id[i], "wm") for i in sorted(wm6[k[:6]])]
+        if wm_goc(k) in wm6:
+            return [(theo_id[i], "wm") for i in sorted(wm6[wm_goc(k)])]
         # Mã ngắn (≤10 ký tự, vd "158015") chính là đuôi -> khớp theo đúng độ dài của nó.
         # Mã dài khác hẳn -> chỉ chấp nhận khi trùng đủ 10 ký tự cuối (tránh trùng đuôi 5–6 số ngẫu nhiên).
         for n in ([len(k)] if 5 <= len(k) <= 10 else [10] if len(k) > 10 else []):
@@ -292,6 +347,14 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None, noname_tat_ca=()):
                 if not la_ma(doi) or cac_khoa(doi) & cac_khoa(trk):
                     doi = ""
                 hang.append(_Hang(len(hang), ten, so_dong, ngay, trk, doi))
+
+    # Mã 6 số Trí scan -> mã đủ trong file 7939 (chốt 30/12/2026)
+    ds7939 = doc_hana(hana_tabs, 3 * 10 ** 7) if hana_tabs else []
+    so_noi = noi_ma_ngan(hang, ds7939)
+    khoa_7939 = set()
+    for g in ds7939:
+        khoa_7939 |= g.khoa | g.khoa_doi
+    giao_tri, giao_dau = khoa_giao_tri(hana_tabs)
 
     khop_co_ban = _tao_bo_khop(hang)
 
@@ -430,9 +493,20 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None, noname_tat_ca=()):
                 mau.append("xanh")
             if e and e["gio_tren"]:
                 mau.append("gio_tren")
+            note = h.ghi_chu or (e or {}).get("note") or {"tach": "Tách", "gop": "Gộp", "wm": "wm"}.get(cach, "")
+            if not note:
+                ns = []
+                kh = h.khoa | h.khoa_doi
+                if (e is None or e["chuyen"] == CHUA_XEP) and (h.kho.strip() == "7939" or kh & khoa_7939):
+                    ns.append(TRI_DA_SCAN)               # hàng 7939 Trí đã scan, chưa đóng chuyến
+                    if giao_dau and h.ngay_dt and h.ngay_dt >= giao_dau and not kh & giao_tri:
+                        ns.append(KHONG_GHI_GIAO)
+                if h.ma_ngan:
+                    ns.append(f"Trí scan {h.ma_ngan}")
+                note = "; ".join(ns)
             dong = {
                 "tracking": h.tracking,
-                "note": h.ghi_chu or (e or {}).get("note") or {"tach": "Tách", "gop": "Gộp", "wm": "wm"}.get(cach, ""),
+                "note": note,
                 "ngay_ve_kho": h.ngay, "tracking_doi": h.doi, "kho": h.kho,
                 "chuyen": e["chuyen"] if e else CHUA_XEP, "ngay_dong": e["ngay_dong"] if e else "",
                 "track_dong": e["track_dong"] if e else "", "repack1": gio_rp or h.repack, "repack2": "",
@@ -458,5 +532,6 @@ def xu_ly(tabs, noname_rows=(), hana_tabs=None, noname_tat_ca=()):
         "nhom_gop": len(gop), "manh_tach": len(manh),
         "manh_chua_xep": manh_chua_xep, "manh_khong_goc": manh_khong_goc[:50],
         "lap_nhan_goc": len(lap_nhan_goc), "lap_nhan_goc_ds": lap_nhan_goc[:50],
+        "noi_ma_6_so": so_noi,
     }
     return ra, tk

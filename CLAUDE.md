@@ -100,6 +100,21 @@ Kho đổi file mới: trang Nguồn → **Thay file mới** (nguồn cũ lưu t
   vẫn vào bảng chưa đóng, tồn từ ngày giao = cột ngày đóng) / "Đã giao Jen" + "Jen đã scan, chưa xếp" → "Chưa xếp chuyến".
 - Lần chạy 05/12 (staging): 4.796 lượt, 4.310 dòng hàng, lên chuyến 7939 3.410, chuyến Jen 510, giao Jen 86, chưa xếp 315 dòng, không scan 49.
 
+## Sửa 30/12/2026 – 7939 ↔ Trí, khớp VN (`docs/yeu-cau-7939-tri-va-khop-vn.md`, test `tests/`)
+
+- Trí = Jen; hiển thị "Trí" (Kho "7939 → Trí", "Đã giao Trí", "chuyến Trí"). Tên kho 1038, 16027… giữ nguyên.
+- Hàng 7939 chưa đóng (Note tab Tra + tab Chưa xếp): "Còn ở 7939" / "Đã giao Trí 28/12 chiều – Trí chưa scan" /
+  "Trí đã scan" (+ "7939 không ghi giao"); chỉ có ở Scan Giao Tri: "7939 không scan nhận". G3:G5 tab Chưa xếp = 3 số đếm.
+- Ngày giao = mốc cột F Scan Giao Tri ("139 track drop ngay 28/12/26 AM"), áp ngược tới sau mốc trước; mốc đầu chỉ N dòng
+  cuối ("không rõ ngày giao"), sau mốc cuối "chưa ghi ngày chở". Kiểm thùng cột D -> `thong_ke.kiem_thung`.
+- Tab chuyến 7939: ô Trackings là ghi chú mà Trackings phụ có mã -> lấy mã phụ (vd tab H9).
+- Mã 6 số Trí scan -> mã đủ trong file 7939 (ưu tiên cùng tracking phụ; Note "Trí scan 618445", Tra mã 6 số vẫn ra).
+- wm: `xj.wm_goc` (hoa thường, ký tự lạ, dạng đảo E1090E43912); `chuan` bỏ ký tự lạ cuối. Vét đuôi tối thiểu 6 số, mã lặp
+  ở 2 tab chuyến (V73/V73-3) tính 1, Note "khớp đuôi N số, mã đủ: …".
+- File VN (`ve_vn.tim_chi_tiet`): đúng mã -> wm -> đuôi 2 chiều ≥6 (duy nhất cả hai phía, mã VN lặp tính 1; 6–7 số cần
+  ngày VN sau ngày scan; bỏ mã chỉ 420+ZIP); Tra dò thêm mã track đóng chuyến. Ngày trống/tương lai: "ngày VN lỗi".
+  Chuyến "V73 - 7121 -3-2" -> "V73". Lệch 1–2 ký tự: chỉ Note "nghi trùng: …" (`khomy/nghi_trung.py`).
+
 ## Bước 3 – Tổng quan (`khomy/tong_quan.py`, chốt 05/12/2026)
 
 - Đọc thẳng `raw_dong` của nguồn đang bật (không bảng mới), nhớ tạm trong web theo `raw_tab` (max cap_nhat_luc, số tab, số dòng).
